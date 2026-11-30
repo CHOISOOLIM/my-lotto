@@ -13,6 +13,11 @@ import {
   generateGamesFromHistory,
   evaluateGame,
 } from '../lib/lottoEngine';
+import {
+  buildGamesShareText,
+  shareOrCopyText,
+  downloadTicketImage,
+} from '../lib/shareUtils';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -118,6 +123,7 @@ export default function Home() {
   const [generatedGames, setGeneratedGames] = useState<GeneratedGame[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
+  const [shareFeedback, setShareFeedback] = useState<string>('');
 
   const [allDraws, setAllDraws] = useState<DrawRecord[]>([]);
   const [latestDraw, setLatestDraw] = useState<DrawRecord | null>(null);
@@ -187,6 +193,7 @@ export default function Home() {
   async function handleGenerate() {
     setIsLoading(true);
     setCopiedIdx(null);
+    setShareFeedback('');
 
     try {
       let history = allDraws;
@@ -244,6 +251,23 @@ export default function Home() {
 
   function handleDeleteTicket(id: string) {
     persistTickets(savedTickets.filter((t) => t.id !== id));
+  }
+
+  async function handleShareGenerated() {
+    if (generatedGames.length === 0) return;
+    const nextDrawNo = latestDraw ? latestDraw.draw_no + 1 : undefined;
+    const text = buildGamesShareText(generatedGames, selectedRank, nextDrawNo);
+    const result = await shareOrCopyText('AI 로또 v3 추천 조합', text);
+    if (result === 'copied') {
+      setShareFeedback('공유 문구가 복사되었습니다! 카톡·카페에 붙여넣기 하세요.');
+      setTimeout(() => setShareFeedback(''), 2500);
+    }
+  }
+
+  function handleDownloadCard() {
+    if (generatedGames.length === 0) return;
+    const nextDrawNo = latestDraw ? latestDraw.draw_no + 1 : undefined;
+    downloadTicketImage(generatedGames, selectedRank, nextDrawNo);
   }
 
   return (
@@ -459,18 +483,40 @@ export default function Home() {
 
           {generatedGames.length > 0 && (
             <div className="space-y-2 pt-3 border-t border-slate-800">
-              <div className="flex items-center justify-between pb-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
                 <span className="text-[11px] text-slate-400">
-                  독식 등급(S/A/B): 당첨 시 분할 리스크가 낮을수록 S등급
+                  독식 등급(S/A/B): 분할 리스크가 낮을수록 S등급
                 </span>
-                <button
-                  type="button"
-                  onClick={handleSaveAll}
-                  className="text-[11px] px-2.5 py-1 rounded-lg bg-indigo-600/30 hover:bg-indigo-600/50 border border-indigo-500/40 text-indigo-200 font-bold transition"
-                >
-                  전체 보관함 저장
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleShareGenerated}
+                    className="text-[11px] px-2.5 py-1.5 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/40 text-amber-300 font-bold transition"
+                  >
+                    📤 카톡·친구 공유
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDownloadCard}
+                    className="text-[11px] px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-bold transition"
+                  >
+                    🖼️ 이미지 저장
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveAll}
+                    className="text-[11px] px-2.5 py-1.5 rounded-lg bg-indigo-600/30 hover:bg-indigo-600/50 border border-indigo-500/40 text-indigo-200 font-bold transition"
+                  >
+                    📌 전체 보관함
+                  </button>
+                </div>
               </div>
+
+              {shareFeedback && (
+                <div className="text-[11px] text-amber-300 bg-amber-950/40 border border-amber-500/30 rounded-lg px-3 py-1.5 text-center">
+                  {shareFeedback}
+                </div>
+              )}
 
               {generatedGames.map((game, idx) => (
                 <div

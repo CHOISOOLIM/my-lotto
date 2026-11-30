@@ -3,22 +3,17 @@ import './globals.css';
 import { Analytics } from "@vercel/analytics/next";
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://my-lotto-iota.vercel.app'),
-  title: '목표 등수 선택형 AI 로또 분석기 | 당첨 번호 조회 · QR 대조',
+  title: 'AI 로또 분석기 v3 | 목표 등수별 조합 & 당첨금 독식 지수',
   description:
-    '역대 당첨 데이터 통계 가중치 기반 목표 등수별 로또 번호 추출기 및 회차별 당첨 번호 조회·QR 코드 대조 서비스',
+    '역대 전체 회차 장단기 통계와 독식 배당 지수(S/A/B)로 최적의 로또 조합을 추출하고, AI vs 자동 모의 대결까지 무료로 확인하세요.',
   openGraph: {
-    title: '목표 등수 선택형 AI 로또 분석기',
+    title: '🎯 AI 로또 분석기 v3 — 이번 주 독식 S등급 조합 뽑기',
     description:
-      '1등부터 5등까지 원하는 목표 등수에 맞춰 통계 가중치 번호를 추출하고, 구매 용지 QR 코드로 당첨 여부를 한 번에 확인하세요.',
+      '장단기 통계 + 당첨금 독식 지수 분석 + AI vs 자동 백테스트 시뮬레이터 무료 제공',
     url: 'https://my-lotto-iota.vercel.app',
-    siteName: 'AI 로또 분석기',
+    siteName: 'AI 로또 분석기 v3',
     locale: 'ko_KR',
     type: 'website',
-  },
-  other: {
-    'google-adsense-account': 'ca-pub-7260186338959787',
-    'naver-site-verification': '00ac148d8489f5ad522e644d319f67f641351e84',
   },
 };
 
