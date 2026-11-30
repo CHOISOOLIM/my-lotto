@@ -498,14 +498,14 @@ export default function Home() {
                   <button
                     type="button"
                     onClick={handleDownloadCard}
-                    className="text-[11px] px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-bold transition"
+                    className="hidden md:inline-flex items-center text-[11px] px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-bold transition"
                   >
                     🖼️ 이미지 저장
                   </button>
                   <button
                     type="button"
                     onClick={handleSaveAll}
-                    className="text-[11px] px-2.5 py-1.5 rounded-lg bg-indigo-600/30 hover:bg-indigo-600/50 border border-indigo-500/40 text-indigo-200 font-bold transition"
+                    className="hidden md:inline-flex items-center text-[11px] px-2.5 py-1.5 rounded-lg bg-indigo-600/30 hover:bg-indigo-600/50 border border-indigo-500/40 text-indigo-200 font-bold transition"
                   >
                     📌 전체 보관함
                   </button>
@@ -666,7 +666,7 @@ export default function Home() {
           </section>
         )}
 
-       {/* 2. AI v3 vs 완전 자동 시뮬레이터 (데스크톱 전용) */}
+        {/* 2. AI v3 vs 완전 자동 시뮬레이터 (데스크톱 전용) */}
         <div className="hidden md:block">
           <BacktestSimulator />
         </div>
