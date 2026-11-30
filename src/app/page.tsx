@@ -2,15 +2,15 @@
 
 import React, { useState, useEffect } from 'react';
 import { createClient } from '@supabase/supabase-js';
-import LottoChecker from '@/components/LottoChecker';
-import WinningStoresFinder from '@/components/WinningStoresFinder';
-import BacktestSimulator from '@/components/BacktestSimulator';
+import LottoChecker from '../components/LottoChecker';
+import WinningStoresFinder from '../components/WinningStoresFinder';
+import BacktestSimulator from '../components/BacktestSimulator';
 import {
   TargetRank,
   DrawRecord,
   GeneratedGame,
   generateGamesFromHistory,
-} from '@/lib/lottoEngine';
+} from '../lib/lottoEngine';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -148,7 +148,6 @@ export default function Home() {
   return (
     <main className="min-h-screen bg-[#070b14] text-slate-100 py-8 px-4">
       <div className="max-w-2xl mx-auto space-y-6">
-        {/* 상단 헤더 */}
         <header className="text-center space-y-2.5">
           <div className="inline-block px-3.5 py-1 rounded-full bg-indigo-950/90 border border-indigo-500/30 text-indigo-300 text-xs font-semibold">
             {latestDraw
@@ -163,7 +162,6 @@ export default function Home() {
           </p>
         </header>
 
-        {/* 직전 주(최신 회차) 1등 당첨번호 배너 */}
         {latestDraw && (
           <section className="bg-gradient-to-r from-slate-900 via-indigo-950/40 to-slate-900 border border-amber-400/30 rounded-2xl p-4 sm:p-5 shadow-lg">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -206,14 +204,12 @@ export default function Home() {
           </section>
         )}
 
-        {/* 상단 광고 배너 영역 */}
         <div className="w-full border border-dashed border-slate-700/80 bg-slate-900/40 rounded-xl py-3 px-4 text-center">
           <span className="text-[11px] text-slate-500">
             [상단 광고 배너 영역 · Google AdSense 728x90 / 반응형]
           </span>
         </div>
 
-        {/* 1. 목표 등수 선택 및 번호 추출 카드 */}
         <section className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-4 shadow-xl">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-bold text-white">1. 목표 등수 선택</h2>
@@ -273,7 +269,6 @@ export default function Home() {
             </button>
           </div>
 
-          {/* 추출 결과 리스트 */}
           {generatedGames.length > 0 && (
             <div className="space-y-2 pt-3 border-t border-slate-800">
               {generatedGames.map((game, idx) => (
@@ -317,16 +312,12 @@ export default function Home() {
           )}
         </section>
 
-        {/* 2. 과거 회차 모의 당첨률 시뮬레이터 */}
         <BacktestSimulator />
 
-        {/* 3. 회차별 당첨 번호 조회 & QR / 내 번호 대조기 */}
         <LottoChecker />
 
-        {/* 4. 1·2등 당첨 판매점 조회 */}
         <WinningStoresFinder latestDrawNo={latestDraw?.draw_no} />
 
-        {/* 5. 하단 수익화 / 쿠팡 파트너스 개발자 후원 슬롯 */}
         <section className="bg-slate-900/90 border border-amber-500/30 rounded-2xl p-5 space-y-3 shadow-lg">
           <div className="space-y-1">
             <div className="flex items-center justify-between">

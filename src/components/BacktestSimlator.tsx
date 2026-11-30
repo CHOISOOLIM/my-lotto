@@ -7,7 +7,7 @@ import {
   DrawRecord,
   generateGamesFromHistory,
   evaluateGame,
-} from '@/lib/lottoEngine';
+} from '../lib/lottoEngine';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -53,7 +53,6 @@ export default function BacktestSimulator() {
   async function runBacktest() {
     setIsRunning(true);
     try {
-      // 검증 대상 회차(drawSpan) + 직전 100회차 통계용 데이터 함께 조회
       const fetchLimit = drawSpan + 105;
       const { data, error } = await supabase
         .from('lotto_draws')
@@ -77,10 +76,9 @@ export default function BacktestSimulator() {
       const hits: HitDetail[] = [];
       let totalPrize = 0;
 
-      // 최근 drawSpan개 회차를 순회하며 "해당 회차 이전 데이터만"으로 번호 생성 후 채점
       for (let i = 0; i < drawSpan; i++) {
         const targetDraw = allDraws[i];
-        const strictlyPastDraws = allDraws.slice(i + 1); // 미래 참조 차단
+        const strictlyPastDraws = allDraws.slice(i + 1);
 
         const generated = generateGamesFromHistory(
           strictlyPastDraws,
@@ -111,7 +109,6 @@ export default function BacktestSimulator() {
       const totalSpent = totalGames * 1000;
       const roi = totalSpent > 0 ? (totalPrize / totalSpent) * 100 : 0;
 
-      // 높은 등수(1등 -> 5등), 최신 회차 순으로 당첨 내역 정렬
       hits.sort((a, b) => a.rank - b.rank || b.drawNo - a.drawNo);
 
       setSummary({
@@ -145,7 +142,6 @@ export default function BacktestSimulator() {
         </div>
       </div>
 
-      {/* 시뮬레이션 조건 설정 */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
         <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
           <label className="block text-[10px] text-slate-400 mb-1">
@@ -207,10 +203,8 @@ export default function BacktestSimulator() {
           : `최근 ${drawSpan}회차 × 매주 ${gamesPerDraw}게임 모의실험 실행하기`}
       </button>
 
-      {/* 시뮬레이션 결과 대시보드 */}
       {summary && (
         <div className="space-y-3 pt-2 border-t border-slate-800">
-          {/* 핵심 요약 카드 3종 */}
           <div className="grid grid-cols-3 gap-2 text-center">
             <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5">
               <div className="text-[10px] text-slate-400">총 모의 투자금</div>
@@ -251,7 +245,6 @@ export default function BacktestSimulator() {
             </div>
           </div>
 
-          {/* 등수별 당첨 횟수 표 */}
           <div className="grid grid-cols-5 gap-1.5 text-center">
             {([1, 2, 3, 4, 5] as const).map((r) => (
               <div
@@ -270,7 +263,6 @@ export default function BacktestSimulator() {
             ))}
           </div>
 
-          {/* 실제 당첨된 게임 상세 내역 */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-xs">
               <span className="font-bold text-slate-300">
