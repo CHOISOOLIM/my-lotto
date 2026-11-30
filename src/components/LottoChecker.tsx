@@ -59,15 +59,14 @@ export default function LottoChecker() {
   const [qrUrlInput, setQrUrlInput] = useState<string>('');
 
   const [isScanning, setIsScanning] = useState<boolean>(false);
-  const [isFileScanning, setIsFileScanning] = useState<boolean>(false);
   const [isInAppBrowser, setIsInAppBrowser] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
+  const [cameraErrorReason, setCameraErrorReason] = useState<string>('');
 
   const [targetDraw, setTargetDraw] = useState<DrawRecord | null>(null);
   const [checkedGames, setCheckedGames] = useState<number[][]>([]);
 
   const scannerRef = useRef<any>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (typeof navigator !== 'undefined') {
@@ -86,6 +85,7 @@ export default function LottoChecker() {
 
   async function fetchDrawAndEvaluate(drawNo: number, games: number[][]) {
     setErrorMsg('');
+    setCameraErrorReason('');
     const { data, error } = await supabase
       .from('lotto_draws')
       .select('draw_no, draw_date, numbers, bonus_no')
@@ -136,6 +136,7 @@ export default function LottoChecker() {
 
   async function startLiveCamera() {
     setErrorMsg('');
+    setCameraErrorReason('');
     try {
       const { Html5Qrcode } = await import('html5-qrcode');
       setIsScanning(true);
@@ -156,14 +157,20 @@ export default function LottoChecker() {
           );
         } catch {
           setIsScanning(false);
-          setErrorMsg(
-            '실시간 카메라를 실행할 수 없습니다. 위 [크롬으로 바로 열기] 버튼을 누르거나 [QR 사진 / 앨범 업로드]를 이용해 주세요.'
-          );
+          if (isInAppBrowser) {
+            setCameraErrorReason(
+              '현재 네이버·카카오톡 등 앱 내부 브라우저(인앱 브라우저)로 접속되어 있어 보안 정책상 카메라 실행이 차단되었습니다. 위 [크롬으로 바로 열기] 버튼을 누르거나 우측 하단 메뉴에서 기본 브라우저(크롬·사파리)로 열어주세요.'
+            );
+          } else {
+            setCameraErrorReason(
+              '카메라를 실행할 수 없습니다. 브라우저 주소창 왼쪽 자물쇠(또는 설정) 아이콘에서 카메라 권한을 허용했는지 확인해 주세요. (PC 등 카메라가 없는 기기에서는 아래 QR 주소 직접 입력을 이용해 주세요.)'
+            );
+          }
         }
       }, 150);
     } catch {
       setIsScanning(false);
-      setErrorMsg('QR 스캐너 모듈을 불러오지 못했습니다.');
+      setCameraErrorReason('QR 스캐너 모듈을 불러오지 못했습니다. 페이지를 새로고침 후 다시 시도해 주세요.');
     }
   }
 
@@ -173,30 +180,6 @@ export default function LottoChecker() {
       scannerRef.current = null;
     }
     setIsScanning(false);
-  }
-
-  async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setErrorMsg('');
-    setIsFileScanning(true);
-
-    try {
-      const { Html5Qrcode } = await import('html5-qrcode');
-      const qr = new Html5Qrcode('lotto-qr-file-temp');
-      const decodedText = await qr.scanFile(file, false);
-      await handleQrTextSubmit(decodedText);
-    } catch {
-      setErrorMsg(
-        '사진에서 QR 코드를 인식하지 못했습니다. QR 코드가 중앙에 선명하게 보이도록 가까이서 다시 찍어주세요.'
-      );
-    } finally {
-      setIsFileScanning(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
-    }
   }
 
   function openInExternalBrowser() {
@@ -229,6 +212,7 @@ export default function LottoChecker() {
             stopLiveCamera();
             setActiveTab('manual');
             setErrorMsg('');
+            setCameraErrorReason('');
           }}
           className={`py-2 rounded-lg text-xs font-bold transition ${
             activeTab === 'manual'
@@ -243,6 +227,7 @@ export default function LottoChecker() {
           onClick={() => {
             setActiveTab('qr');
             setErrorMsg('');
+            setCameraErrorReason('');
           }}
           className={`py-2 rounded-lg text-xs font-bold transition ${
             activeTab === 'qr'
@@ -285,7 +270,7 @@ export default function LottoChecker() {
           {isInAppBrowser && (
             <div className="bg-indigo-950/70 border border-indigo-500/50 rounded-xl p-3.5 space-y-2.5">
               <p className="text-xs text-indigo-200 leading-relaxed">
-                💡 <strong>네이버 블로그·카톡 앱 내부 브라우저</strong>에서는 카메라 실행이 제한됩니다. 아래 버튼으로 크롬에서 열면 실시간 QR 스캔이 바로 작동합니다.
+                💡 <strong>네이버 블로그·카톡 앱 내부 브라우저</strong>에서는 보안 정책상 웹 카메라 실행이 제한됩니다. 아래 버튼으로 크롬에서 열면 실시간 QR 스캔이 바로 작동합니다.
               </p>
               <button
                 type="button"
@@ -297,42 +282,23 @@ export default function LottoChecker() {
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {!isScanning ? (
-              <button
-                type="button"
-                onClick={startLiveCamera}
-                className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-xs py-3 rounded-xl shadow-lg shadow-indigo-600/20 transition"
-              >
-                🎥 실시간 카메라로 QR 스캔
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={stopLiveCamera}
-                className="w-full bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs py-3 rounded-xl transition"
-              >
-                ⏹ 카메라 스캔 중지
-              </button>
-            )}
-
+          {!isScanning ? (
             <button
               type="button"
-              disabled={isFileScanning}
-              onClick={() => fileInputRef.current?.click()}
-              className="w-full bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-extrabold text-xs py-3 rounded-xl shadow-lg shadow-amber-500/20 transition"
+              onClick={startLiveCamera}
+              className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-sm py-3 rounded-xl shadow-lg shadow-indigo-600/20 transition"
             >
-              {isFileScanning ? '사진에서 QR 인식 중...' : '📷 QR 사진 / 앨범 업로드'}
+              📷 카메라 켜고 로또 QR 코드 스캔하기
             </button>
-
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              onChange={handleFileUpload}
-              className="hidden"
-            />
-          </div>
+          ) : (
+            <button
+              type="button"
+              onClick={stopLiveCamera}
+              className="w-full bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-sm py-3 rounded-xl transition"
+            >
+              ⏹ 카메라 스캔 중지
+            </button>
+          )}
 
           {isScanning && (
             <div
@@ -341,11 +307,20 @@ export default function LottoChecker() {
             />
           )}
 
-          <div id="lotto-qr-file-temp" className="hidden" />
+          {cameraErrorReason && (
+            <div className="bg-amber-950/60 border border-amber-500/50 rounded-xl p-3.5 space-y-1.5">
+              <div className="text-xs font-bold text-amber-300">
+                ⚠️ 카메라를 실행할 수 없는 이유
+              </div>
+              <p className="text-xs text-amber-100/90 leading-relaxed">
+                {cameraErrorReason}
+              </p>
+            </div>
+          )}
 
           <div className="space-y-1.5 pt-1">
             <label className="block text-[11px] text-slate-400">
-              또는 QR 인식 주소 직접 붙여넣기
+              또는 휴대폰 기본 카메라로 찍은 QR 주소 직접 붙여넣기
             </label>
             <div className="flex gap-2">
               <input
