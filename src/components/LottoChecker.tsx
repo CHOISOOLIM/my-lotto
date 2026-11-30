@@ -157,7 +157,7 @@ export default function LottoChecker() {
         } catch {
           setIsScanning(false);
           setErrorMsg(
-            '실시간 카메라를 실행할 수 없습니다. 아래 [QR 사진 찍기 / 업로드] 버튼을 이용하거나 외부 브라우저(크롬·사파리)로 열어주세요.'
+            '실시간 카메라를 실행할 수 없습니다. 위 [크롬으로 바로 열기] 버튼을 누르거나 [QR 사진 / 앨범 업로드]를 이용해 주세요.'
           );
         }
       }, 150);
@@ -196,6 +196,18 @@ export default function LottoChecker() {
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
+    }
+  }
+
+  function openInExternalBrowser() {
+    const url = window.location.href;
+    const ua = navigator.userAgent || '';
+
+    if (/android/i.test(ua)) {
+      const cleanUrl = url.replace(/^https?:\/\//, '');
+      window.location.href = `intent://${cleanUrl}#Intent;scheme=https;package=com.android.chrome;end`;
+    } else {
+      alert('화면 우측 하단의 [공유/외부 열기] 버튼을 눌러 Safari로 열어주세요.');
     }
   }
 
@@ -271,9 +283,17 @@ export default function LottoChecker() {
       ) : (
         <div className="space-y-3">
           {isInAppBrowser && (
-            <div className="bg-indigo-950/60 border border-indigo-500/40 rounded-xl px-3.5 py-2.5 text-[11px] text-indigo-200 leading-relaxed">
-              💡 현재 앱 내 브라우저(카톡·네이버 등)로 접속 중입니다. 실시간 카메라가 차단될 경우 아래{' '}
-              <strong className="text-amber-300">[📷 QR 사진 찍기 / 앨범 업로드]</strong> 버튼을 사용하시면 바로 인식됩니다.
+            <div className="bg-indigo-950/70 border border-indigo-500/50 rounded-xl p-3.5 space-y-2.5">
+              <p className="text-xs text-indigo-200 leading-relaxed">
+                💡 <strong>네이버 블로그·카톡 앱 내부 브라우저</strong>에서는 카메라 실행이 제한됩니다. 아래 버튼으로 크롬에서 열면 실시간 QR 스캔이 바로 작동합니다.
+              </p>
+              <button
+                type="button"
+                onClick={openInExternalBrowser}
+                className="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs py-2.5 rounded-lg transition"
+              >
+                🌐 크롬(외부 브라우저)으로 바로 열기
+              </button>
             </div>
           )}
 
@@ -302,14 +322,13 @@ export default function LottoChecker() {
               onClick={() => fileInputRef.current?.click()}
               className="w-full bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-extrabold text-xs py-3 rounded-xl shadow-lg shadow-amber-500/20 transition"
             >
-              {isFileScanning ? '사진에서 QR 인식 중...' : '📷 QR 사진 찍기 / 앨범 업로드'}
+              {isFileScanning ? '사진에서 QR 인식 중...' : '📷 QR 사진 / 앨범 업로드'}
             </button>
 
             <input
               ref={fileInputRef}
               type="file"
               accept="image/*"
-              capture="environment"
               onChange={handleFileUpload}
               className="hidden"
             />
