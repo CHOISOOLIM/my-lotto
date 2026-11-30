@@ -4,13 +4,18 @@ import React, { useState, useEffect } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import LottoChecker from '@/components/LottoChecker';
 import WinningStoresFinder from '@/components/WinningStoresFinder';
+import BacktestSimulator from '@/components/BacktestSimulator';
+import {
+  TargetRank,
+  DrawRecord,
+  GeneratedGame,
+  generateGamesFromHistory,
+} from '@/lib/lottoEngine';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 );
-
-type TargetRank = 1 | 2 | 3 | 4 | 5;
 
 interface RankConfig {
   rank: TargetRank;
@@ -21,57 +26,49 @@ interface RankConfig {
   filterNote: string;
 }
 
-interface LatestDraw {
-  draw_no: number;
-  draw_date: string;
-  numbers: number[];
-  bonus_no: number;
-}
-
 const RANK_CONFIGS: Record<TargetRank, RankConfig> = {
   1: {
     rank: 1,
     title: '1등',
     badge: '고위험 · 초고배당',
-    subtitle: '1등 대박 노리기',
-    detail: '역대 최다 출현 번호 + 최근 10회 미출현 이월수 황금비율 조합',
-    filterNote: '적용 필터: 합계 120~155 구간 · 홀짝 3:3 또는 4:2 집중 필터',
+    subtitle: '1등 대박 노리기 (개선 v2 엔진)',
+    detail: '핫넘버 + 최근 15회 미출현 이월수 황금비율 배합 및 극단 쏠림 차단',
+    filterNote: '필터: 합계 115~165 · 홀짝 2:4~4:2 · 4구간 이상 분산 · 3연번 제외',
   },
   2: {
     rank: 2,
     title: '2등',
     badge: '고배당 · 보너스 적중',
     subtitle: '2등 보너스볼 정밀 공략',
-    detail: '최근 20회차 보너스볼 출현 빈도 상위권 + 주력 번호 교차 배합',
-    filterNote: '적용 필터: 연속번호 1쌍 허용 · 끝수 중복 2개 이하 필터',
+    detail: '최근 100회차 보너스볼 출현 빈도 상위권 + 주력 번호 교차 배합',
+    filterNote: '필터: 합계 105~175 · 3구간 이상 분산 · 3연번 제외',
   },
   3: {
     rank: 3,
     title: '3등',
     badge: '중위험 · 실속 당첨',
     subtitle: '3등 5개 적중 밸런스',
-    detail: '최근 15회차 핫넘버 중심 + 번호대(1~45) 균등 분산 알고리즘',
-    filterNote: '적용 필터: 5개 구간 중 최소 4개 구간 분산 · 고저 3:3 필터',
+    detail: '최근 빈출 번호군 안정 반영 + 게임 간 중복 감쇠 알고리즘',
+    filterNote: '필터: 3구간 이상 분산 · 동일 번호 과다 중복 억제',
   },
   4: {
     rank: 4,
     title: '4등',
     badge: '안정형 · 5만원 목표',
     subtitle: '4등 고정 당첨 확률 극대화',
-    detail: '직전 5회차 출현 흐름 반영 + 빈출 쌍(동반 출현) 가중치 적용',
-    filterNote: '적용 필터: 최근 빈출 구간 가중치 1.5배 적용',
+    detail: '게임 간 중복 감쇠(45%) 엔진으로 다수 게임 구매 시 번호대 넓게 포진',
+    filterNote: '필터: 게임 간 번호 겹침 최소화 커버리지 알고리즘 적용',
   },
   5: {
     rank: 5,
     title: '5등',
     badge: '저위험 · 본전 회수형',
-    subtitle: '5등 3개 적중 최다 커버리지',
-    detail: '역대 누적 출현 상위 20개 핵심 번호군에서 조합 분산 추출',
-    filterNote: '적용 필터: 게임 간 번호 겹침 최소화 커버리지 알고리즘',
+    subtitle: '5등 3개 적중 최다 커버리지 (개선 v2 엔진)',
+    detail: '뽑힌 번호의 다음 게임 가중치를 즉시 감쇠해 5~10게임 전체 커버리지 극대화',
+    filterNote: '필터: 특정 번호 중복 쏠림 차단 · 전 번호대 고른 분산 추출',
   },
 };
 
-// 개발자 후원용 쿠팡 파트너스 추천 상품 (제주삼다수 & 삼양 불닭볶음면 확정)
 const AFFILIATE_ITEMS = [
   {
     tag: '개발자 추천템 01',
@@ -100,10 +97,10 @@ function getBallColor(num: number): string {
 export default function Home() {
   const [selectedRank, setSelectedRank] = useState<TargetRank>(1);
   const [gameCount, setGameCount] = useState<number>(5);
-  const [generatedGames, setGeneratedGames] = useState<number[][]>([]);
+  const [generatedGames, setGeneratedGames] = useState<GeneratedGame[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
-  const [latestDraw, setLatestDraw] = useState<LatestDraw | null>(null);
+  const [latestDraw, setLatestDraw] = useState<DrawRecord | null>(null);
 
   const currentConfig = RANK_CONFIGS[selectedRank];
 
@@ -117,7 +114,7 @@ export default function Home() {
         .single();
 
       if (data) {
-        setLatestDraw(data as LatestDraw);
+        setLatestDraw(data as DrawRecord);
       }
     }
     fetchLatestDraw();
@@ -130,68 +127,12 @@ export default function Home() {
     try {
       const { data: draws } = await supabase
         .from('lotto_draws')
-        .select('numbers, bonus_no')
+        .select('draw_no, numbers, bonus_no')
         .order('draw_no', { ascending: false })
         .limit(100);
 
-      const freqMap = new Map<number, number>();
-      for (let i = 1; i <= 45; i++) freqMap.set(i, 1);
-
-      if (draws && draws.length > 0) {
-        draws.forEach((row, idx) => {
-          const recencyWeight = idx < 15 ? 2 : 1;
-          (row.numbers as number[]).forEach((n) => {
-            freqMap.set(n, (freqMap.get(n) || 1) + recencyWeight);
-          });
-          if (selectedRank === 2 && row.bonus_no) {
-            freqMap.set(row.bonus_no, (freqMap.get(row.bonus_no) || 1) + 3);
-          }
-        });
-      }
-
-      const pool: number[] = [];
-      freqMap.forEach((weight, num) => {
-        const count =
-          selectedRank === 5
-            ? Math.min(weight, 6)
-            : selectedRank === 1
-            ? Math.max(1, 10 - Math.min(weight, 8))
-            : weight;
-        for (let k = 0; k < count; k++) {
-          pool.push(num);
-        }
-      });
-
-      const games: number[][] = [];
-      for (let g = 0; g < gameCount; g++) {
-        let attempts = 0;
-        let validSet: number[] = [];
-
-        while (attempts < 40) {
-          attempts++;
-          const picked = new Set<number>();
-          while (picked.size < 6) {
-            const randNum = pool[Math.floor(Math.random() * pool.length)];
-            picked.add(randNum);
-          }
-          const sorted = Array.from(picked).sort((a, b) => a - b);
-          const sum = sorted.reduce((acc, cur) => acc + cur, 0);
-          const oddCount = sorted.filter((n) => n % 2 === 1).length;
-
-          if (selectedRank === 1) {
-            if (sum >= 115 && sum <= 165 && (oddCount === 3 || oddCount === 4 || oddCount === 2)) {
-              validSet = sorted;
-              break;
-            }
-          } else {
-            validSet = sorted;
-            break;
-          }
-          validSet = sorted;
-        }
-        games.push(validSet);
-      }
-
+      const history = (draws as DrawRecord[]) || [];
+      const games = generateGamesFromHistory(history, selectedRank, gameCount);
       setGeneratedGames(games);
     } finally {
       setIsLoading(false);
@@ -335,17 +276,17 @@ export default function Home() {
           {/* 추출 결과 리스트 */}
           {generatedGames.length > 0 && (
             <div className="space-y-2 pt-3 border-t border-slate-800">
-              {generatedGames.map((nums, idx) => (
+              {generatedGames.map((game, idx) => (
                 <div
                   key={idx}
-                  className="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5"
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5"
                 >
                   <div className="flex items-center gap-2.5">
-                    <span className="text-xs font-bold text-slate-500 w-6">
+                    <span className="text-xs font-bold text-slate-500 w-5">
                       {String.fromCharCode(65 + (idx % 26))}
                     </span>
                     <div className="flex gap-1.5">
-                      {nums.map((num) => (
+                      {game.numbers.map((num) => (
                         <span
                           key={num}
                           className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-xs font-extrabold shadow ${getBallColor(
@@ -358,26 +299,34 @@ export default function Home() {
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => handleCopyGame(nums, idx)}
-                    className="text-[11px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium transition"
-                  >
-                    {copiedIdx === idx ? '복사됨!' : '번호 복사'}
-                  </button>
+                  <div className="flex items-center justify-between sm:justify-end gap-2 pl-7 sm:pl-0">
+                    <span className="text-[10px] text-slate-400">
+                      합 {game.sum} · 홀짝 {game.oddCount}:{6 - game.oddCount} · {game.sectionCount}구간
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyGame(game.numbers, idx)}
+                      className="text-[11px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium transition"
+                    >
+                      {copiedIdx === idx ? '복사됨!' : '복사'}
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
           )}
         </section>
 
-        {/* 2. 회차별 당첨 번호 조회 & QR / 내 번호 대조기 */}
+        {/* 2. 과거 회차 모의 당첨률 시뮬레이터 */}
+        <BacktestSimulator />
+
+        {/* 3. 회차별 당첨 번호 조회 & QR / 내 번호 대조기 */}
         <LottoChecker />
 
-        {/* 3. 1·2등 당첨 판매점 조회 */}
-      <WinningStoresFinder latestDrawNo={latestDraw?.draw_no} />
+        {/* 4. 1·2등 당첨 판매점 조회 */}
+        <WinningStoresFinder latestDrawNo={latestDraw?.draw_no} />
 
-        {/* 3. 하단 수익화 / 쿠팡 파트너스 개발자 후원 슬롯 */}
+        {/* 5. 하단 수익화 / 쿠팡 파트너스 개발자 후원 슬롯 */}
         <section className="bg-slate-900/90 border border-amber-500/30 rounded-2xl p-5 space-y-3 shadow-lg">
           <div className="space-y-1">
             <div className="flex items-center justify-between">
