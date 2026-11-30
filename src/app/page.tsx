@@ -124,6 +124,7 @@ export default function Home() {
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const [shareFeedback, setShareFeedback] = useState<string>('');
+  const [showMonopolyGuide, setShowMonopolyGuide] = useState<boolean>(false);
 
   const [allDraws, setAllDraws] = useState<DrawRecord[]>([]);
   const [latestDraw, setLatestDraw] = useState<DrawRecord | null>(null);
@@ -484,9 +485,14 @@ export default function Home() {
           {generatedGames.length > 0 && (
             <div className="space-y-2 pt-3 border-t border-slate-800">
               <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
-                <span className="text-[11px] text-slate-400">
-                  독식 등급(S/A/B): 분할 리스크가 낮을수록 S등급
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowMonopolyGuide(!showMonopolyGuide)}
+                  className="inline-flex items-center gap-1 text-[11px] text-amber-300/90 hover:text-amber-300 underline underline-offset-2 font-medium transition"
+                >
+                  <span>💡 독식 등급(S/A/B)이란?</span>
+                  <span className="text-[10px]">{showMonopolyGuide ? '▲' : '▼'}</span>
+                </button>
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
@@ -511,6 +517,26 @@ export default function Home() {
                   </button>
                 </div>
               </div>
+
+              {showMonopolyGuide && (
+                <div className="bg-slate-950/90 border border-amber-400/30 rounded-xl p-3.5 text-xs text-slate-300 space-y-2 leading-relaxed">
+                  <p>
+                    같은 1등이라도 생일(1~31번)이나 인기 패턴 번호가 나오면 당첨자가 몰려 실수령액이 반토막 납니다.{' '}
+                    <strong className="text-amber-300">독식 등급</strong>은 대중이 몰리는 번호 패턴을 얼마나 잘 피했는지 분석한 배당 방어 지수입니다.
+                  </p>
+                  <ul className="space-y-1 text-[11px] text-slate-400">
+                    <li>
+                      <strong className="text-amber-300">• S등급 (최상위 독식형):</strong> 1~31번 편중 및 인기 패턴을 배제해 1등 당첨 시 고액 단독·소수 당첨 확률 극대화
+                    </li>
+                    <li>
+                      <strong className="text-sky-300">• A등급 (우수 분산형):</strong> 대중적 패턴을 피한 균형 조합으로 평균 이상의 안정적 당첨금 방어
+                    </li>
+                    <li>
+                      <strong className="text-slate-300">• B등급 (일반 배당형):</strong> 저번호(1~31) 비중이 높아 당첨 시 다수 분할 리스크가 존재하는 조합
+                    </li>
+                  </ul>
+                </div>
+              )}
 
               {shareFeedback && (
                 <div className="text-[11px] text-amber-300 bg-amber-950/40 border border-amber-500/30 rounded-lg px-3 py-1.5 text-center">
