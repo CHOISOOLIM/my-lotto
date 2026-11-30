@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
@@ -67,11 +67,7 @@ export default function BacktestSimulator() {
 
       const allDraws = data as DrawRecord[];
       const rankCounts: Record<1 | 2 | 3 | 4 | 5, number> = {
-        1: 0,
-        2: 0,
-        3: 0,
-        4: 0,
-        5: 0,
+        1: 0, 2: 0, 3: 0, 4: 0, 5: 0,
       };
       const hits: HitDetail[] = [];
       let totalPrize = 0;
