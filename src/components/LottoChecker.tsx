@@ -1,439 +1,445 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { Html5Qrcode } from 'html5-qrcode';
+import { createClient } from '@supabase/supabase-js';
+import { DrawRecord, evaluateGame } from '../lib/lottoEngine';
 
-interface DrawResult {
+const supabase = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+);
+
+interface ParsedTicket {
   drawNo: number;
-  drawDate: string;
-  numbers: number[];
-  bonus: number;
+  games: number[][];
 }
 
-interface GameCheckResult {
-  gameLabel: string;
-  userNumbers: number[];
-  matchedNumbers: number[];
-  bonusMatched: boolean;
-  rank: string;
+function getBallColor(num: number): string {
+  if (num <= 10) return 'bg-amber-400 text-slate-950';
+  if (num <= 20) return 'bg-sky-400 text-slate-950';
+  if (num <= 30) return 'bg-rose-400 text-white';
+  if (num <= 40) return 'bg-slate-400 text-slate-950';
+  return 'bg-emerald-400 text-slate-950';
 }
 
-export default function LottoChecker({ initialDraw }: { initialDraw?: DrawResult }) {
-  const [activeTab, setActiveTab] = useState<'draw' | 'qr'>('draw');
-  const [drawNoInput, setDrawNoInput] = useState<string>(
-    initialDraw ? String(initialDraw.drawNo) : ''
-  );
-  const [currentDraw, setCurrentDraw] = useState<DrawResult | null>(initialDraw || null);
-  const [loadingDraw, setLoadingDraw] = useState(false);
+function parseLottoQrUrl(rawText: string): ParsedTicket | null {
+  try {
+    const match = rawText.match(/[?&]v=(\d{4})([a-zA-Z0-9]+)/);
+    if (!match) return null;
 
-  // 수동 번호 대조
-  const [manualInput, setManualInput] = useState('');
-  const [manualResult, setManualResult] = useState<GameCheckResult | null>(null);
+    const drawNo = parseInt(match[1], 10);
+    const body = match[2];
+    const chunks = body.split(/[qmnQMN]/).filter((c) => c.length >= 12);
 
-  // QR 카메라 & URL 파싱 상태
-  const [isScanning, setIsScanning] = useState(false);
-  const [cameraError, setCameraError] = useState<string | null>(null);
-  const [qrUrlInput, setQrUrlInput] = useState('');
-  const [qrDrawNo, setQrDrawNo] = useState<number | null>(null);
-  const [qrResults, setQrResults] = useState<GameCheckResult[]>([]);
-  const scannerRef = useRef<Html5Qrcode | null>(null);
-
-  // 회차별 당첨 번호 조회
-  const fetchDrawData = async (targetDrawNo: number): Promise<DrawResult | null> => {
-    try {
-      setLoadingDraw(true);
-      const res = await fetch(`/api/lotto?drwNo=${targetDrawNo}`);
-      if (!res.ok) return null;
-      const data = await res.json();
-      if (data && data.numbers) {
-        return {
-          drawNo: data.drawNo,
-          drawDate: data.drawDate,
-          numbers: data.numbers,
-          bonus: data.bonus,
-        };
-      }
-      return null;
-    } catch {
-      return null;
-    } finally {
-      setLoadingDraw(false);
-    }
-  };
-
-  const handleSearchDraw = async () => {
-    const num = parseInt(drawNoInput, 10);
-    if (!num || num < 1) return;
-    const fetched = await fetchDrawData(num);
-    if (fetched) {
-      setCurrentDraw(fetched);
-      setManualResult(null);
-    } else {
-      alert('해당 회차 데이터를 찾을 수 없습니다.');
-    }
-  };
-
-  // 당첨 등수 판정 함수
-  const evaluateGame = (
-    label: string,
-    userNums: number[],
-    winNums: number[],
-    bonusNum: number
-  ): GameCheckResult => {
-    const matched = userNums.filter((n) => winNums.includes(n));
-    const hasBonus = userNums.includes(bonusNum);
-    let rank = '낙첨';
-
-    if (matched.length === 6) rank = '1등 당첨! 🎉';
-    else if (matched.length === 5 && hasBonus) rank = '2등 당첨! 🎊';
-    else if (matched.length === 5) rank = '3등 당첨! ✨';
-    else if (matched.length === 4) rank = '4등 당첨 (50,000원)';
-    else if (matched.length === 3) rank = '5등 당첨 (5,000원)';
-
-    return {
-      gameLabel: label,
-      userNumbers: [...userNums].sort((a, b) => a - b),
-      matchedNumbers: matched,
-      bonusMatched: hasBonus,
-      rank,
-    };
-  };
-
-  // 수동 6개 번호 대조
-  const handleManualCheck = () => {
-    if (!currentDraw) return;
-    const parsed = manualInput
-      .split(/[\s,]+/)
-      .map((s) => parseInt(s.trim(), 10))
-      .filter((n) => !isNaN(n) && n >= 1 && n <= 45);
-    const unique = Array.from(new Set(parsed));
-    if (unique.length !== 6) {
-      alert('1~45 사이의 중복되지 않는 숫자 6개를 입력해 주세요.');
-      return;
-    }
-    setManualResult(evaluateGame('내 번호', unique, currentDraw.numbers, currentDraw.bonus));
-  };
-
-  // 동행복권 QR URL 파싱 (예: http://m.dhlottery.co.kr/?v=1251q010203040506q...)
-  const parseAndCheckQrUrl = async (rawUrl: string) => {
-    const match = rawUrl.match(/v=(\d+)([qm]\d{12})+/i);
-    if (!match) {
-      setCameraError('동행복권 로또 용지 QR 코드가 아닙니다. 다시 스캔해 주세요.');
-      return;
-    }
-
-    const vParam = rawUrl.split('v=')[1]?.split('&')[0] || '';
-    const drwNo = parseInt(vParam.slice(0, 4), 10);
-    const gamesPart = vParam.slice(4);
-    const gameMatches = gamesPart.match(/[qm]\d{12}/gi);
-
-    if (!drwNo || !gameMatches || gameMatches.length === 0) {
-      setCameraError('QR 코드에서 게임 번호를 읽지 못했습니다.');
-      return;
-    }
-
-    const targetDraw =
-      currentDraw && currentDraw.drawNo === drwNo ? currentDraw : await fetchDrawData(drwNo);
-
-    if (!targetDraw) {
-      setCameraError(`제 ${drwNo}회 당첨 번호가 아직 추첨 전이거나 조회할 수 없습니다.`);
-      return;
-    }
-
-    setCurrentDraw(targetDraw);
-    setQrDrawNo(drwNo);
-    setCameraError(null);
-
-    const labels = ['A', 'B', 'C', 'D', 'E'];
-    const evaluated: GameCheckResult[] = gameMatches.map((chunk, idx) => {
-      const digits = chunk.slice(1);
+    const games: number[][] = [];
+    for (const chunk of chunks) {
       const nums: number[] = [];
       for (let i = 0; i < 12; i += 2) {
-        nums.push(parseInt(digits.slice(i, i + 2), 10));
-      }
-      return evaluateGame(
-        `${labels[idx] || idx + 1}게임`,
-        nums,
-        targetDraw.numbers,
-        targetDraw.bonus
-      );
-    });
-
-    setQrResults(evaluated);
-  };
-
-  // 범용 카메라 스캔 시작
-  const startCameraScan = async () => {
-    setCameraError(null);
-    setQrResults([]);
-    setIsScanning(true);
-
-    setTimeout(async () => {
-      try {
-        const html5QrCode = new Html5Qrcode('lotto-qr-reader');
-        scannerRef.current = html5QrCode;
-
-        await html5QrCode.start(
-          { facingMode: 'environment' },
-          { fps: 10, qrbox: { width: 230, height: 230 } },
-          async (decodedText) => {
-            setQrUrlInput(decodedText);
-            await stopCameraScan();
-            await parseAndCheckQrUrl(decodedText);
-          },
-          () => {
-            // 프레임 인식 대기 중 무시
-          }
-        );
-      } catch {
-        setIsScanning(false);
-        setCameraError(
-          '카메라를 실행할 수 없습니다. 브라우저 주소창 왼쪽 자물쇠 아이콘에서 카메라 권한을 허용했는지 확인해 주세요.'
-        );
-      }
-    }, 100);
-  };
-
-  // 카메라 중지 및 리소스 해제
-  const stopCameraScan = async () => {
-    if (scannerRef.current) {
-      try {
-        if (scannerRef.current.isScanning) {
-          await scannerRef.current.stop();
+        const n = parseInt(chunk.slice(i, i + 2), 10);
+        if (!isNaN(n) && n >= 1 && n <= 45) {
+          nums.push(n);
         }
-        scannerRef.current.clear();
-      } catch {
-        // 이미 중지된 경우 무시
       }
+      if (nums.length === 6) {
+        games.push(nums.sort((a, b) => a - b));
+      }
+    }
+
+    if (games.length === 0) return null;
+    return { drawNo, games };
+  } catch {
+    return null;
+  }
+}
+
+export default function LottoChecker() {
+  const [activeTab, setActiveTab] = useState<'manual' | 'qr'>('qr');
+  const [drawNoInput, setDrawNoInput] = useState<string>('');
+  const [manualNumsInput, setManualNumsInput] = useState<string>('');
+  const [qrUrlInput, setQrUrlInput] = useState<string>('');
+
+  const [isScanning, setIsScanning] = useState<boolean>(false);
+  const [isFileScanning, setIsFileScanning] = useState<boolean>(false);
+  const [isInAppBrowser, setIsInAppBrowser] = useState<boolean>(false);
+  const [errorMsg, setErrorMsg] = useState<string>('');
+
+  const [targetDraw, setTargetDraw] = useState<DrawRecord null |>(null);
+  const [checkedGames, setCheckedGames] = useState<number[][]>([]);
+
+  const scannerRef = useRef<any>(null);
+  const fileInputRef = useRef<HTMLInputElement null |>(null);
+
+  useEffect(() => {
+    if (typeof navigator !== 'undefined') {
+      const ua = navigator.userAgent || '';
+      if (/KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line/i.test(ua)) {
+        setIsInAppBrowser(true);
+      }
+    }
+
+    return () => {
+      if (scannerRef.current) {
+        scannerRef.current.stop().catch(() => {});
+      }
+    };
+  }, []);
+
+  async function fetchDrawAndEvaluate(drawNo: number, games: number[][]) {
+    setErrorMsg('');
+    const { data, error } = await supabase
+      .from('lotto_draws')
+      .select('draw_no, draw_date, numbers, bonus_no')
+      .eq('draw_no', drawNo)
+      .single();
+
+    if (error || !data) {
+      setTargetDraw(null);
+      setCheckedGames([]);
+      setErrorMsg(`제 ${drawNo}회 당첨 데이터를 찾을 수 없습니다. (아직 추첨 전이거나 미등록 회차)`);
+      return;
+    }
+
+    setTargetDraw(data as DrawRecord);
+    setCheckedGames(games);
+  }
+
+  async function handleManualCheck() {
+    const dNo = parseInt(drawNoInput.trim(), 10);
+    if (isNaN(dNo) || dNo < 1) {
+      setErrorMsg('올바른 회차 번호를 입력해 주세요.');
+      return;
+    }
+
+    const nums = manualNumsInput
+      .split(/[\s,]+/)
+      .map((s) => parseInt(s, 10))
+      .filter((n) => !isNaN(n) && n >= 1 && n <= 45);
+
+    const unique = Array.from(new Set(nums)).sort((a, b) => a - b);
+    if (unique.length !== 6) {
+      setErrorMsg('1~45 사이의 서로 다른 숫자 6개를 입력해 주세요. (예: 3, 12, 19, 27, 34, 42)');
+      return;
+    }
+
+    await fetchDrawAndEvaluate(dNo, [unique]);
+  }
+
+  async function handleQrTextSubmit(text: string) {
+    const parsed = parseLottoQrUrl(text.trim());
+    if (!parsed) {
+      setErrorMsg('올바른 동행복권 로또 QR 주소가 아닙니다.');
+      return;
+    }
+    setQrUrlInput(text.trim());
+    await fetchDrawAndEvaluate(parsed.drawNo, parsed.games);
+  }
+
+  async function startLiveCamera() {
+    setErrorMsg('');
+    try {
+      const { Html5Qrcode } = await import('html5-qrcode');
+      setIsScanning(true);
+
+      setTimeout(async () => {
+        try {
+          const qr = new Html5Qrcode('lotto-qr-reader');
+          scannerRef.current = qr;
+          await qr.start(
+            { facingMode: 'environment' },
+            { fps: 10, qrbox: { width: 220, height: 220 } },
+            async (decodedText: string) => {
+              await qr.stop().catch(() => {});
+              setIsScanning(false);
+              await handleQrTextSubmit(decodedText);
+            },
+            () => {}
+          );
+        } catch {
+          setIsScanning(false);
+          setErrorMsg(
+            '실시간 카메라를 실행할 수 없습니다. 아래 [QR 사진 찍기 / 업로드] 버튼을 이용하거나 외부 브라우저(크롬·사파리)로 열어주세요.'
+          );
+        }
+      }, 150);
+    } catch {
+      setIsScanning(false);
+      setErrorMsg('QR 스캐너 모듈을 불러오지 못했습니다.');
+    }
+  }
+
+  async function stopLiveCamera() {
+    if (scannerRef.current) {
+      await scannerRef.current.stop().catch(() => {});
       scannerRef.current = null;
     }
     setIsScanning(false);
-  };
+  }
 
-  // 탭 전환 또는 언마운트 시 카메라 자동 종료
-  useEffect(() => {
-    if (activeTab !== 'qr') {
-      stopCameraScan();
+  async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setErrorMsg('');
+    setIsFileScanning(true);
+
+    try {
+      const { Html5Qrcode } = await import('html5-qrcode');
+      const qr = new Html5Qrcode('lotto-qr-file-temp');
+      const decodedText = await qr.scanFile(file, false);
+      await handleQrTextSubmit(decodedText);
+    } catch {
+      setErrorMsg(
+        '사진에서 QR 코드를 인식하지 못했습니다. QR 코드가 중앙에 선명하게 보이도록 가까이서 다시 찍어주세요.'
+      );
+    } finally {
+      setIsFileScanning(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
     }
-    return () => {
-      stopCameraScan();
-    };
-  }, [activeTab]);
-
-  const getBallColor = (num: number) => {
-    if (num <= 10) return 'bg-amber-400 text-slate-950';
-    if (num <= 20) return 'bg-sky-400 text-slate-950';
-    if (num <= 30) return 'bg-rose-400 text-slate-950';
-    if (num <= 40) return 'bg-slate-300 text-slate-950';
-    return 'bg-emerald-400 text-slate-950';
-  };
+  }
 
   return (
-    <section className="mt-10 rounded-2xl border border-slate-800 bg-[#0d1424] p-6 shadow-xl">
-      <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h2 className="text-lg font-bold text-white">당첨 번호 조회 &amp; QR / 내 번호 대조</h2>
-          <p className="text-xs text-slate-400">역대 회차 당첨 번호 확인 및 구매 용지 QR 스캔 채점</p>
-        </div>
-        <div className="flex rounded-xl bg-slate-900 p-1">
-          <button
-            type="button"
-            onClick={() => setActiveTab('draw')}
-            className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
-              activeTab === 'draw'
-                ? 'bg-indigo-600 text-white shadow'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            회차 · 번호 대조
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('qr')}
-            className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
-              activeTab === 'qr'
-                ? 'bg-indigo-600 text-white shadow'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            QR 스캔 · 용지 확인
-          </button>
-        </div>
+    <section className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-4 shadow-xl">
+      <div>
+        <h2 className="text-base font-bold text-white">
+          3. 당첨 번호 조회 &amp; QR / 내 번호 대조
+        </h2>
+        <p className="text-xs text-slate-400 mt-0.5">
+          역대 회차 당첨 번호 확인 및 구매 용지 QR 스캔 자동 채점
+        </p>
       </div>
 
-      {activeTab === 'draw' ? (
-        <div className="space-y-5">
-          <div className="flex items-center gap-2">
+      {/* 탭 버튼 */}
+      <div className="grid grid-cols-2 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+        <button
+          type="button"
+          onClick={() => {
+            stopLiveCamera();
+            setActiveTab('manual');
+            setErrorMsg('');
+          }}
+          className={`py-2 rounded-lg text-xs font-bold transition ${
+            activeTab === 'manual'
+              ? 'bg-indigo-600 text-white shadow'
+              : 'text-slate-400 hover:text-white'
+          }`}
+        >
+          회차 · 번호 대조
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab('qr');
+            setErrorMsg('');
+          }}
+          className={`py-2 rounded-lg text-xs font-bold transition ${
+            activeTab === 'qr'
+              ? 'bg-indigo-600 text-white shadow'
+              : 'text-slate-400 hover:text-white'
+          }`}
+        >
+          QR 스캔 · 용지 확인
+        </button>
+      </div>
+
+      {activeTab === 'manual' ? (
+        <div className="space-y-2.5">
+          <div className="flex flex-col sm:flex-row gap-2">
             <input
               type="number"
+              placeholder="회차 (예: 1252)"
               value={drawNoInput}
               onChange={(e) => setDrawNoInput(e.target.value)}
-              placeholder="회차 입력 (예: 1251)"
-              className="w-full rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+              className="sm:w-32 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-indigo-500"
+            />
+            <input
+              type="text"
+              placeholder="번호 6개 입력 (예: 3, 12, 19, 27, 34, 42)"
+              value={manualNumsInput}
+              onChange={(e) => setManualNumsInput(e.target.value)}
+              className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-indigo-500"
             />
             <button
               type="button"
-              onClick={handleSearchDraw}
-              disabled={loadingDraw}
-              className="shrink-0 rounded-xl bg-slate-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-700 disabled:opacity-50"
+              onClick={handleManualCheck}
+              className="bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition"
             >
-              {loadingDraw ? '조회 중...' : '조회'}
+              대조하기
             </button>
           </div>
-
-          {currentDraw && (
-            <div className="rounded-xl border border-slate-800/80 bg-slate-900/70 p-4 text-center">
-              <div className="mb-3 text-xs font-medium text-slate-400">
-                제 <span className="font-bold text-indigo-400">{currentDraw.drawNo}</span>회 당첨 번호 ({currentDraw.drawDate})
-              </div>
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                {currentDraw.numbers.map((n) => (
-                  <span
-                    key={n}
-                    className={`flex h-9 w-9 items-center justify-center rounded-full text-sm font-extrabold shadow ${getBallColor(n)}`}
-                  >
-                    {n}
-                  </span>
-                ))}
-                <span className="mx-1 text-slate-500">+</span>
-                <span
-                  className={`flex h-9 w-9 items-center justify-center rounded-full text-sm font-extrabold ring-2 ring-amber-300/60 ${getBallColor(
-                    currentDraw.bonus
-                  )}`}
-                >
-                  {currentDraw.bonus}
-                </span>
-              </div>
-            </div>
-          )}
-
-          <div className="space-y-2">
-            <label className="block text-xs text-slate-400">
-              대조할 내 번호 6개 입력 (쉼표 또는 띄어쓰기 구분)
-            </label>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={manualInput}
-                onChange={(e) => setManualInput(e.target.value)}
-                placeholder="예: 4, 8, 11, 18, 24, 31"
-                className="w-full rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={handleManualCheck}
-                className="shrink-0 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
-              >
-                당첨 확인
-              </button>
-            </div>
-          </div>
-
-          {manualResult && (
-            <div className="rounded-xl border border-indigo-500/30 bg-indigo-950/30 p-4">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-bold text-white">{manualResult.rank}</span>
-                <span className="text-xs text-slate-400">
-                  일치 {manualResult.matchedNumbers.length}개
-                  {manualResult.bonusMatched ? ' + 보너스' : ''}
-                </span>
-              </div>
-            </div>
-          )}
         </div>
       ) : (
-        <div className="space-y-4">
-          {!isScanning ? (
-            <button
-              type="button"
-              onClick={startCameraScan}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 py-3.5 text-sm font-bold text-white shadow-lg hover:bg-indigo-500"
-            >
-              📷 카메라 켜고 로또 QR 코드 스캔하기
-            </button>
-          ) : (
-            <div className="space-y-3">
-              <div
-                id="lotto-qr-reader"
-                className="mx-auto overflow-hidden rounded-xl border border-indigo-500/40 bg-black"
-              />
+        <div className="space-y-3">
+          {isInAppBrowser && (
+            <div className="bg-indigo-950/60 border border-indigo-500/40 rounded-xl px-3.5 py-2.5 text-[11px] text-indigo-200 leading-relaxed">
+              💡 현재 앱 내 브라우저(카톡·네이버 등)로 접속 중입니다. 실시간 카메라가 차단될 경우 아래{' '}
+              <strong className="text-amber-300">[📷 QR 사진 찍기 / 앨범 업로드]</strong> 버튼을 사용하시면 바로 인식됩니다.
+            </div>
+          )}
+
+          {/* 메인 액션 버튼 2종 */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {!isScanning ? (
               <button
                 type="button"
-                onClick={stopCameraScan}
-                className="w-full rounded-xl bg-slate-800 py-2.5 text-xs font-semibold text-slate-300 hover:bg-slate-700"
+                onClick={startLiveCamera}
+                className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-xs py-3 rounded-xl shadow-lg shadow-indigo-600/20 transition"
               >
-                카메라 닫기
+                🎥 실시간 카메라로 QR 스캔
               </button>
-            </div>
+            ) : (
+              <button
+                type="button"
+                onClick={stopLiveCamera}
+                className="w-full bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs py-3 rounded-xl transition"
+              >
+                ⏹ 카메라 스캔 중지
+              </button>
+            )}
+
+            <button
+              type="button"
+              disabled={isFileScanning}
+              onClick={() => fileInputRef.current?.click()}
+              className="w-full bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-extrabold text-xs py-3 rounded-xl shadow-lg shadow-amber-500/20 transition"
+            >
+              {isFileScanning ? '사진에서 QR 인식 중...' : '📷 QR 사진 찍기 / 앨범 업로드'}
+            </button>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={handleFileUpload}
+              className="hidden"
+            />
+          </div>
+
+          {/* 실시간 카메라 영역 */}
+          {isScanning && (
+            <div
+              id="lotto-qr-reader"
+              className="w-full overflow-hidden rounded-xl border border-slate-700 bg-black"
+            />
           )}
 
-          {cameraError && (
-            <div className="rounded-xl border border-amber-500/30 bg-amber-950/30 p-3.5 text-xs leading-relaxed text-amber-200">
-              {cameraError}
-            </div>
-          )}
+          {/* 파일 스캔용 숨김 DOM */}
+          <div id="lotto-qr-file-temp" className="hidden" />
 
-          <div className="pt-2">
-            <label className="mb-1.5 block text-xs text-slate-400">
+          {/* QR URL 직접 붙여넣기 */}
+          <div className="space-y-1.5 pt-1">
+            <label className="block text-[11px] text-slate-400">
               또는 QR 인식 주소 직접 붙여넣기
             </label>
             <div className="flex gap-2">
               <input
                 type="text"
+                placeholder="http://m.dhlottery.co.kr/?v=..."
                 value={qrUrlInput}
                 onChange={(e) => setQrUrlInput(e.target.value)}
-                placeholder="http://m.dhlottery.co.kr/?v=..."
-                className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs text-white focus:border-indigo-500 focus:outline-none"
+                className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-indigo-500"
               />
               <button
                 type="button"
-                onClick={() => parseAndCheckQrUrl(qrUrlInput)}
-                className="shrink-0 rounded-xl bg-slate-800 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-700"
+                onClick={() => handleQrTextSubmit(qrUrlInput)}
+                className="bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition"
               >
                 확인
               </button>
             </div>
           </div>
+        </div>
+      )}
 
-          {qrResults.length > 0 && (
-            <div className="space-y-2.5 rounded-xl border border-slate-800 bg-slate-900/80 p-4">
-              <div className="text-xs font-bold text-indigo-400">
-                제 {qrDrawNo}회 QR 용지 {qrResults.length}게임 대조 결과
-              </div>
-              {qrResults.map((res, idx) => (
+      {/* 에러 메시지 */}
+      {errorMsg && (
+        <div className="bg-amber-950/50 border border-amber-500/40 rounded-xl px-3.5 py-2.5 text-xs text-amber-200 leading-relaxed">
+          {errorMsg}
+        </div>
+      )}
+
+      {/* 대조 결과 표시 */}
+      {targetDraw && checkedGames.length > 0 && (
+        <div className="space-y-3 pt-3 border-t border-slate-800">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl p-3">
+            <div className="text-xs font-bold text-white">
+              제 <span className="text-amber-400">{targetDraw.draw_no}회</span> 당첨번호
+            </div>
+            <div className="flex items-center gap-1">
+              {targetDraw.numbers.map((n) => (
+                <span
+                  key={n}
+                  className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-extrabold ${getBallColor(
+                    n
+                  )}`}
+                >
+                  {n}
+                </span>
+              ))}
+              <span className="text-slate-400 text-xs px-0.5">+</span>
+              <span
+                className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-extrabold ring-2 ring-amber-400/60 ${getBallColor(
+                  targetDraw.bonus_no
+                )}`}
+              >
+                {targetDraw.bonus_no}
+              </span>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            {checkedGames.map((nums, idx) => {
+              const res = evaluateGame(nums, targetDraw);
+              const winSet = new Set(targetDraw.numbers);
+
+              return (
                 <div
                   key={idx}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-950/70 px-3 py-2 text-xs"
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2"
                 >
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-bold text-slate-400">{res.gameLabel}</span>
-                    {res.userNumbers.map((n) => {
-                      const isHit = res.matchedNumbers.includes(n);
-                      return (
-                        <span
-                          key={n}
-                          className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold ${
-                            isHit
-                              ? 'bg-amber-400 text-slate-950'
-                              : 'bg-slate-800 text-slate-400'
-                          }`}
-                        >
-                          {n}
-                        </span>
-                      );
-                    })}
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-slate-500 w-4">
+                      {String.fromCharCode(65 + (idx % 26))}
+                    </span>
+                    <div className="flex gap-1">
+                      {nums.map((n) => {
+                        const isHit = winSet.has(n);
+                        const isBonus = !isHit && n === targetDraw.bonus_no;
+                        return (
+                          <span
+                            key={n}
+                            className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-extrabold ${
+                              isHit
+                                ? `${getBallColor(n)} ring-2 ring-emerald-400`
+                                : isBonus
+                                ? `${getBallColor(n)} ring-2 ring-amber-400`
+                                : 'bg-slate-800 text-slate-500'
+                            }`}
+                          >
+                            {n}
+                          </span>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <span
-                    className={`font-bold ${
-                      res.rank === '낙첨' ? 'text-slate-500' : 'text-emerald-400'
-                    }`}
-                  >
-                    {res.rank}
-                  </span>
+
+                  <div>
+                    {res.rank > 0 ? (
+                      <span className="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[11px] font-extrabold">
+                        🎉 {res.rank}등 당첨!
+                      </span>
+                    ) : (
+                      <span className="text-[11px] text-slate-400 font-medium">
+                        낙첨 ({res.matchedCount}개 적중)
+                      </span>
+                    )}
+                  </div>
                 </div>
-              ))}
-            </div>
-          )}
+              );
+            })}
+          </div>
         </div>
       )}
     </section>
