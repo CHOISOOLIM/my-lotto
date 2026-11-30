@@ -666,8 +666,10 @@ export default function Home() {
           </section>
         )}
 
-        {/* 2. AI v3 vs 완전 자동 시뮬레이터 */}
-        <BacktestSimulator />
+       {/* 2. AI v3 vs 완전 자동 시뮬레이터 (데스크톱 전용) */}
+        <div className="hidden md:block">
+          <BacktestSimulator />
+        </div>
 
         {/* 3. 회차별 당첨 번호 조회 & QR / 내 번호 대조기 */}
         <LottoChecker />
