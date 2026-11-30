@@ -63,11 +63,11 @@ export default function LottoChecker() {
   const [isInAppBrowser, setIsInAppBrowser] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
 
-  const [targetDraw, setTargetDraw] = useState<DrawRecord null |>(null);
+  const [targetDraw, setTargetDraw] = useState<DrawRecord | null>(null);
   const [checkedGames, setCheckedGames] = useState<number[][]>([]);
 
   const scannerRef = useRef<any>(null);
-  const fileInputRef = useRef<HTMLInputElement null |>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (typeof navigator !== 'undefined') {
@@ -210,7 +210,6 @@ export default function LottoChecker() {
         </p>
       </div>
 
-      {/* 탭 버튼 */}
       <div className="grid grid-cols-2 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
         <button
           type="button"
@@ -278,7 +277,6 @@ export default function LottoChecker() {
             </div>
           )}
 
-          {/* 메인 액션 버튼 2종 */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {!isScanning ? (
               <button
@@ -317,7 +315,6 @@ export default function LottoChecker() {
             />
           </div>
 
-          {/* 실시간 카메라 영역 */}
           {isScanning && (
             <div
               id="lotto-qr-reader"
@@ -325,10 +322,8 @@ export default function LottoChecker() {
             />
           )}
 
-          {/* 파일 스캔용 숨김 DOM */}
           <div id="lotto-qr-file-temp" className="hidden" />
 
-          {/* QR URL 직접 붙여넣기 */}
           <div className="space-y-1.5 pt-1">
             <label className="block text-[11px] text-slate-400">
               또는 QR 인식 주소 직접 붙여넣기
@@ -353,14 +348,12 @@ export default function LottoChecker() {
         </div>
       )}
 
-      {/* 에러 메시지 */}
       {errorMsg && (
         <div className="bg-amber-950/50 border border-amber-500/40 rounded-xl px-3.5 py-2.5 text-xs text-amber-200 leading-relaxed">
           {errorMsg}
         </div>
       )}
 
-      {/* 대조 결과 표시 */}
       {targetDraw && checkedGames.length > 0 && (
         <div className="space-y-3 pt-3 border-t border-slate-800">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl p-3">

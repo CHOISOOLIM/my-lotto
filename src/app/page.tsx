@@ -122,13 +122,11 @@ export default function Home() {
   const [allDraws, setAllDraws] = useState<DrawRecord[]>([]);
   const [latestDraw, setLatestDraw] = useState<DrawRecord | null>(null);
 
-  // 반자동(고정수 / 제외수) 상태
   const [showCustomPanel, setShowCustomPanel] = useState<boolean>(false);
   const [pickMode, setPickMode] = useState<'fixed' | 'excluded'>('fixed');
   const [fixedNumbers, setFixedNumbers] = useState<number[]>([]);
   const [excludedNumbers, setExcludedNumbers] = useState<number[]>([]);
 
-  // 내 번호 보관함 (localStorage)
   const [savedTickets, setSavedTickets] = useState<SavedTicket[]>([]);
 
   const currentConfig = RANK_CONFIGS[selectedRank];
@@ -350,26 +348,31 @@ export default function Home() {
           </div>
 
           {/* 반자동(고정수/제외수) 토글 패널 */}
-          <div className="border border-slate-800 rounded-xl overflow-hidden bg-slate-950/50">
+          <div className="border border-indigo-500/40 rounded-xl overflow-hidden bg-indigo-950/20">
             <button
               type="button"
               onClick={() => setShowCustomPanel(!showCustomPanel)}
-              className="w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-bold text-slate-300 hover:bg-slate-800/50 transition"
+              className="w-full flex items-center justify-between px-4 py-3.5 text-sm sm:text-base font-bold text-indigo-200 hover:bg-indigo-950/40 transition"
             >
               <span>
-                🎯 반자동 옵션 (고정수 {fixedNumbers.length}/3 · 제외수 {excludedNumbers.length}/10)
+                🎯 반자동 옵션{' '}
+                <span className="text-xs sm:text-sm font-semibold text-amber-300 ml-1">
+                  (고정 {fixedNumbers.length}/3 · 제외 {excludedNumbers.length}/10)
+                </span>
               </span>
-              <span className="text-slate-500">{showCustomPanel ? '접기 ▲' : '펼치기 ▼'}</span>
+              <span className="text-xs sm:text-sm text-indigo-300 shrink-0 ml-2">
+                {showCustomPanel ? '접기 ▲' : '펼치기 ▼'}
+              </span>
             </button>
 
             {showCustomPanel && (
-              <div className="p-3.5 border-t border-slate-800 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex gap-1.5">
+              <div className="p-4 border-t border-indigo-500/30 space-y-3.5 bg-slate-950/60">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex gap-2">
                     <button
                       type="button"
                       onClick={() => setPickMode('fixed')}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+                      className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold border transition ${
                         pickMode === 'fixed'
                           ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
                           : 'bg-slate-900 border-slate-700 text-slate-400'
@@ -380,7 +383,7 @@ export default function Home() {
                     <button
                       type="button"
                       onClick={() => setPickMode('excluded')}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+                      className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold border transition ${
                         pickMode === 'excluded'
                           ? 'bg-rose-500/20 border-rose-400 text-rose-300'
                           : 'bg-slate-900 border-slate-700 text-slate-400'
@@ -397,14 +400,14 @@ export default function Home() {
                         setFixedNumbers([]);
                         setExcludedNumbers([]);
                       }}
-                      className="text-[11px] text-slate-400 hover:text-white underline"
+                      className="text-xs sm:text-sm text-slate-400 hover:text-white underline font-medium"
                     >
                       초기화
                     </button>
                   )}
                 </div>
 
-                <div className="grid grid-cols-9 gap-1.5">
+                <div className="grid grid-cols-7 sm:grid-cols-9 gap-2">
                   {Array.from({ length: 45 }, (_, i) => i + 1).map((num) => {
                     const isFixed = fixedNumbers.includes(num);
                     const isExcluded = excludedNumbers.includes(num);
@@ -413,12 +416,12 @@ export default function Home() {
                         key={num}
                         type="button"
                         onClick={() => toggleCustomNumber(num)}
-                        className={`h-7 rounded-lg text-[11px] font-bold transition border ${
+                        className={`h-10 sm:h-9 rounded-xl text-sm font-extrabold transition border ${
                           isFixed
-                            ? 'bg-emerald-500 border-emerald-300 text-slate-950'
+                            ? 'bg-emerald-500 border-emerald-300 text-slate-950 shadow'
                             : isExcluded
                             ? 'bg-rose-500/30 border-rose-500 text-rose-300 line-through'
-                            : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-600'
+                            : 'bg-slate-900 border-slate-700 text-slate-200 hover:border-slate-500'
                         }`}
                       >
                         {num}
