@@ -36,7 +36,6 @@ export async function shareOrCopyText(
       await navigator.share({ title, text });
       return 'shared';
     } catch {
-      // 사용자가 공유 창을 닫은 경우 무시
       return 'failed';
     }
   }
@@ -50,11 +49,47 @@ export async function shareOrCopyText(
 }
 
 function getBallHex(num: number): { bg: string; fg: string } {
-  if (num <= 10) return { bg: '#fbbf24', fg: '#020617' }; // amber-400
-  if (num <= 20) return { bg: '#38bdf8', fg: '#020617' }; // sky-400
-  if (num <= 30) return { bg: '#fb7185', fg: '#ffffff' }; // rose-400
-  if (num <= 40) return { bg: '#94a3b8', fg: '#020617' }; // slate-400
-  return { bg: '#34d399', fg: '#020617' }; // emerald-400
+  if (num <= 10) return { bg: '#fbbf24', fg: '#020617' };
+  if (num <= 20) return { bg: '#38bdf8', fg: '#020617' };
+  if (num <= 30) return { bg: '#fb7185', fg: '#ffffff' };
+  if (num <= 40) return { bg: '#94a3b8', fg: '#020617' };
+  return { bg: '#34d399', fg: '#020617' };
+}
+
+function showMobileImageModal(dataUrl: string) {
+  const existing = document.getElementById('lotto-mobile-save-modal');
+  if (existing) existing.remove();
+
+  const overlay = document.createElement('div');
+  overlay.id = 'lotto-mobile-save-modal';
+  overlay.style.cssText =
+    'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.88);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;gap:14px;';
+
+  const guide = document.createElement('div');
+  guide.textContent = '📱 아래 이미지를 꾹 눌러서 [사진 저장]을 선택하세요';
+  guide.style.cssText =
+    'color:#fcd34d;font-size:14px;font-weight:700;text-align:center;';
+
+  const img = document.createElement('img');
+  img.src = dataUrl;
+  img.alt = 'AI 로또 추천 조합 이미지';
+  img.style.cssText =
+    'max-width:92vw;max-height:72vh;border-radius:12px;border:1px solid #334155;box-shadow:0 10px 30px rgba(0,0,0,0.6);';
+
+  const closeBtn = document.createElement('button');
+  closeBtn.textContent = '닫기';
+  closeBtn.style.cssText =
+    'padding:10px 28px;border-radius:10px;background:#334155;color:#fff;font-size:14px;font-weight:700;border:none;cursor:pointer;';
+  closeBtn.onclick = () => overlay.remove();
+
+  overlay.onclick = (e) => {
+    if (e.target === overlay) overlay.remove();
+  };
+
+  overlay.appendChild(guide);
+  overlay.appendChild(img);
+  overlay.appendChild(closeBtn);
+  document.body.appendChild(overlay);
 }
 
 export function downloadTicketImage(
@@ -72,16 +107,13 @@ export function downloadTicketImage(
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  // 배경
   ctx.fillStyle = '#070b14';
   ctx.fillRect(0, 0, width, height);
 
-  // 외곽 카드 프레임
   ctx.strokeStyle = '#312e81';
   ctx.lineWidth = 3;
   ctx.strokeRect(16, 16, width - 32, height - 32);
 
-  // 상단 헤더
   ctx.fillStyle = '#fbbf24';
   ctx.font = 'bold 28px sans-serif';
   ctx.textAlign = 'center';
@@ -98,7 +130,6 @@ export function downloadTicketImage(
     106
   );
 
-  // 구분선
   ctx.strokeStyle = '#1e293b';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
@@ -106,7 +137,6 @@ export function downloadTicketImage(
   ctx.lineTo(width - 44, 130);
   ctx.stroke();
 
-  // 게임 행 그리기
   games.forEach((game, idx) => {
     const y = 172 + idx * rowHeight;
     const label = String.fromCharCode(65 + (idx % 26));
@@ -131,7 +161,6 @@ export function downloadTicketImage(
       ctx.fillText(String(num), cx, y + 6);
     });
 
-    // 독식 등급 배지
     const badgeX = 505;
     ctx.fillStyle =
       game.monopolyGrade === 'S'
@@ -152,7 +181,6 @@ export function downloadTicketImage(
     ctx.fillText(`독식 ${game.monopolyGrade}등급`, badgeX + 59, y + 5);
   });
 
-  // 하단 워터마크 (자연 유입 핵심)
   const footerY = height - 42;
   ctx.fillStyle = '#94a3b8';
   ctx.font = '600 15px sans-serif';
@@ -163,8 +191,38 @@ export function downloadTicketImage(
     footerY
   );
 
-  const link = document.createElement('a');
-  link.download = `my-lotto-v3-${nextDrawNo || 'pick'}.png`;
-  link.href = canvas.toDataURL('image/png');
-  link.click();
+  const fileName = `my-lotto-v3-${nextDrawNo || 'pick'}.png`;
+  const dataUrl = canvas.toDataURL('image/png');
+  const isMobile =
+    typeof navigator !== 'undefined' &&
+    /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+
+  if (!isMobile) {
+    const link = document.createElement('a');
+    link.download = fileName;
+    link.href = dataUrl;
+    link.click();
+    return;
+  }
+
+  // 모바일: 1순위 네이티브 파일 공유(이미지 저장 포함), 2순위 꾹 눌러 저장 팝업
+  canvas.toBlob(async (blob) => {
+    if (blob && typeof navigator !== 'undefined' && navigator.share) {
+      const file = new File([blob], fileName, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: title,
+          });
+          return;
+        } catch (err) {
+          if (err instanceof Error && err.name === 'AbortError') {
+            return;
+          }
+        }
+      }
+    }
+    showMobileImageModal(dataUrl);
+  }, 'image/png');
 }
