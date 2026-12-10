@@ -1,12 +1,8 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { createClient } from '@supabase/supabase-js';
+import { supabase, fetchStoreDrawNos } from '../lib/supabaseData';
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
 
 interface WinningStore {
   id: number;
@@ -33,14 +29,14 @@ export default function WinningStoresFinder({ latestDrawNo }: { latestDrawNo?: n
   // 저장된 판매점 회차 목록 불러오기
   useEffect(() => {
     async function loadDrawList() {
-      const { data } = await supabase
-        .from('winning_stores')
-        .select('draw_no')
-        .order('draw_no', { ascending: false })
-        .limit(1000);
+      let unique: number[] = [];
+      try {
+        unique = await fetchStoreDrawNos();
+      } catch {
+        // 실패 시 최신 회차만 표시
+      }
 
-      if (data && data.length > 0) {
-        const unique = Array.from(new Set(data.map((d) => d.draw_no))).sort((a, b) => b - a);
+      if (unique.length > 0) {
         setAvailableDraws(unique);
         setSelectedDraw(unique[0]);
       } else if (latestDrawNo) {
