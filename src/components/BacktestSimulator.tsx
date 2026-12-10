@@ -1,7 +1,7 @@
 ﻿'use client';
 
 import React, { useState } from 'react';
-import { createClient } from '@supabase/supabase-js';
+import { fetchAllDraws } from '../lib/supabaseData';
 import {
   TargetRank,
   DrawRecord,
@@ -10,10 +10,6 @@ import {
   evaluateGame,
 } from '../lib/lottoEngine';
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
 
 interface HitDetail {
   drawNo: number;
@@ -60,18 +56,18 @@ export default function BacktestSimulator() {
   async function runBacktest() {
     setIsRunning(true);
     try {
-      const { data, error } = await supabase
-        .from('lotto_draws')
-        .select('draw_no, draw_date, numbers, bonus_no')
-        .order('draw_no', { ascending: false })
-        .limit(1500);
+      let allDraws: DrawRecord[] = [];
+      try {
+        allDraws = await fetchAllDraws();
+      } catch {
+        // 아래에서 데이터 부족 안내
+      }
 
-      if (error || !data || data.length < drawSpan + 10) {
+      if (allDraws.length < drawSpan + 10) {
         alert('시뮬레이션을 위한 과거 당첨 데이터가 부족합니다.');
         return;
       }
 
-      const allDraws = data as DrawRecord[];
       const aiCounts: Record<1 | 2 | 3 | 4 | 5, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
       const randCounts: Record<1 | 2 | 3 | 4 | 5, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
       const hits: HitDetail[] = [];

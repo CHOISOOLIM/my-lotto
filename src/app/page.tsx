@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { createClient } from '@supabase/supabase-js';
+import { fetchAllDraws as loadAllDraws } from '../lib/supabaseData';
 import LottoChecker from '../components/LottoChecker';
 import WinningStoresFinder from '../components/WinningStoresFinder';
 import BacktestSimulator from '../components/BacktestSimulator';
@@ -20,10 +20,6 @@ import {
   downloadTicketImage,
 } from '../lib/shareUtils';
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
 
 const STORAGE_KEY = 'my_lotto_saved_tickets_v3';
 
@@ -141,14 +137,14 @@ export default function Home() {
 
   useEffect(() => {
     async function fetchAllDraws() {
-      const { data } = await supabase
-        .from('lotto_draws')
-        .select('draw_no, draw_date, numbers, bonus_no')
-        .order('draw_no', { ascending: false })
-        .limit(1500);
+      let records: DrawRecord[] = [];
+      try {
+        records = await loadAllDraws();
+      } catch {
+        // 불러오기 실패 시 버튼을 누를 때 다시 시도
+      }
 
-      if (data && data.length > 0) {
-        const records = data as DrawRecord[];
+      if (records.length > 0) {
         setAllDraws(records);
         setLatestDraw(records[0]);
       }
@@ -200,12 +196,7 @@ export default function Home() {
     try {
       let history = allDraws;
       if (history.length === 0) {
-        const { data } = await supabase
-          .from('lotto_draws')
-          .select('draw_no, draw_date, numbers, bonus_no')
-          .order('draw_no', { ascending: false })
-          .limit(1500);
-        history = (data as DrawRecord[]) || [];
+        history = await loadAllDraws();
         setAllDraws(history);
         if (history[0]) setLatestDraw(history[0]);
       }
