@@ -23,7 +23,7 @@ export default function PrivacyPage() {
         </p>
         <ul className="list-disc pl-5 space-y-1">
           <li>접속 기록: IP 주소, 브라우저 종류, 방문 일시 (서비스 운영과 보안을 위한 서버 기록)</li>
-          <li>이메일 문의 시: 보내신 이메일 주소와 문의 내용</li>
+          <li>문의 양식 이용 시: 문의 종류, 문의 내용, (적으신 경우) 답장 받을 이메일 주소</li>
         </ul>
       </Section>
 
@@ -49,7 +49,7 @@ export default function PrivacyPage() {
 
       <Section title="4. 보관 기간">
         <p>
-          문의 메일은 답변 완료 후 1년 이내에 삭제합니다. 접속 기록은 아래 호스팅 업체의 보관 정책에 따라
+          문의 내용은 답변 완료 후 1년 이내에 삭제합니다. 접속 기록은 아래 호스팅 업체의 보관 정책에 따라
           처리됩니다. 법령에 따라 보관해야 하는 경우에는 그 기간 동안 보관합니다.
         </p>
       </Section>
@@ -75,6 +75,10 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong className="text-white">Vercel</strong>(사이트 호스팅, 방문 통계): 쿠키 없이 익명 통계를 수집합니다.
+          </li>
+          <li>
+            <strong className="text-white">텔레그램</strong>(문의 전달): 문의 양식에 적은 내용은 운영자가 확인할 수 있도록
+            텔레그램 메신저(Telegram FZ-LLC, 해외 서버)를 통해 운영자에게 전달·보관됩니다.
           </li>
           <li>
             <strong className="text-white">Supabase</strong>(당첨번호 데이터베이스): 공개 당첨 정보만 저장하며
