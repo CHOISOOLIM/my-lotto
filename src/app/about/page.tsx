@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import InfoPage, { Section } from '../../components/InfoPage';
-import { CONTACT_EMAIL, SITE_NAME } from '../../lib/site';
+import Link from 'next/link';
+import { SITE_NAME } from '../../lib/site';
 
 export const metadata: Metadata = {
   title: `사이트 소개 | ${SITE_NAME}`,
@@ -52,8 +53,8 @@ export default function AboutPage() {
 
       <Section title="문의">
         <p>
-          오류 제보나 제안은 <a className="text-amber-400 underline" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
-          로 보내 주세요.
+          오류 제보나 제안은 <Link className="text-amber-400 underline" href="/contact">문의하기</Link> 페이지에서
+          남겨 주세요.
         </p>
       </Section>
     </InfoPage>
