@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { fetchAllDraws as loadAllDraws } from '../lib/supabaseData';
 import LottoChecker from '../components/LottoChecker';
 import WinningStoresFinder from '../components/WinningStoresFinder';
@@ -293,6 +294,14 @@ export default function Home() {
                 </div>
                 <div className="text-base sm:text-lg font-extrabold text-white">
                   제 <span className="text-amber-400">{latestDraw.draw_no}회</span> 당첨결과
+                </div>
+                <div className="text-[11px] space-x-2">
+                  <Link href={`/draw/${latestDraw.draw_no}`} className="text-amber-300 hover:underline">
+                    번호 분석 보기
+                  </Link>
+                  <Link href="/draw" className="text-slate-400 hover:underline">
+                    지난 회차 전체
+                  </Link>
                 </div>
               </div>
 
