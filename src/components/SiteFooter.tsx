@@ -1,0 +1,20 @@
+import Link from 'next/link';
+import { SITE_NAME } from '../lib/site';
+
+export default function SiteFooter() {
+  return (
+    <footer className="border-t border-slate-800 mt-10 py-6 px-4 text-center text-xs text-slate-500 space-y-2">
+      <nav className="flex justify-center gap-4">
+        <Link href="/about" className="hover:text-slate-300">사이트 소개</Link>
+        <Link href="/privacy" className="hover:text-slate-300">개인정보처리방침</Link>
+        <Link href="/contact" className="hover:text-slate-300">문의하기</Link>
+      </nav>
+      <p>
+        로또 추첨은 완전한 무작위입니다. 이 사이트의 분석은 재미와 참고용이며 당첨을 보장하지 않습니다.
+      </p>
+      <p>
+        © {SITE_NAME} · 동행복권과 관련 없는 개인 운영 사이트입니다.
+      </p>
+    </footer>
+  );
+}
