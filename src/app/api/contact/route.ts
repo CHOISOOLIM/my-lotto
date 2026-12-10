@@ -29,8 +29,8 @@ function clean(v: unknown, max: number): string {
 }
 
 export async function POST(request: Request) {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  const chatId = process.env.TELEGRAM_CHAT_ID;
+  const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
+  const chatId = process.env.TELEGRAM_CHAT_ID?.trim();
   if (!token || !chatId) {
     return NextResponse.json({ error: '문의 접수가 아직 준비되지 않았습니다.' }, { status: 503 });
   }
@@ -74,9 +74,19 @@ export async function POST(request: Request) {
       body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: true }),
       cache: 'no-store',
     });
-    if (!res.ok) throw new Error('telegram');
-  } catch {
-    return NextResponse.json({ error: '전송에 실패했습니다. 잠시 후 다시 시도해 주세요.' }, { status: 502 });
+    if (!res.ok) {
+      const detail = await res.json().catch(() => ({}));
+      console.error('[contact] Telegram error', res.status, detail?.description);
+      // 원인 파악용 짧은 코드 (토큰 등 비밀 정보는 포함하지 않음)
+      // T401: 봇 토큰이 틀렸거나 폐기됨 · T400/T403: 채팅 ID가 틀렸거나 봇에서 '시작'을 누르지 않음
+      return NextResponse.json(
+        { error: `전송에 실패했습니다. 잠시 후 다시 시도해 주세요. (오류 코드: T${res.status})` },
+        { status: 502 }
+      );
+    }
+  } catch (err) {
+    console.error('[contact] Telegram request failed', err);
+    return NextResponse.json({ error: '전송에 실패했습니다. 잠시 후 다시 시도해 주세요. (오류 코드: TNET)' }, { status: 502 });
   }
 
   return NextResponse.json({ ok: true });
