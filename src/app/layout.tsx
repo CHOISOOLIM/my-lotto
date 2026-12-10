@@ -1,8 +1,11 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import { Analytics } from "@vercel/analytics/next";
+import SiteFooter from "../components/SiteFooter";
+import { SITE_URL } from "../lib/site";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: 'AI 로또 분석기 v3 | 목표 등수별 조합 & 당첨금 독식 지수',
   description:
     '역대 전체 회차 장단기 통계와 독식 배당 지수(S/A/B)로 최적의 로또 조합을 추출하고, AI vs 자동 모의 대결까지 무료로 확인하세요.',
@@ -33,8 +36,9 @@ export default function RootLayout({
       </head>
       <body className="bg-[#070b14] text-slate-100 antialiased">
         {children}
+        <SiteFooter />
         <Analytics />
-            </body>
+      </body>
     </html>
   );
 }
