@@ -330,12 +330,6 @@ export default function Home() {
           </section>
         )}
 
-        <div className="w-full border border-dashed border-slate-700/80 bg-slate-900/40 rounded-xl py-3 px-4 text-center">
-          <span className="text-[11px] text-slate-500">
-            [상단 광고 배너 영역 · Google AdSense 728x90 / 반응형]
-          </span>
-        </div>
-
         {/* 1. 목표 등수 선택 및 반자동 추출 */}
         <section className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-4 shadow-xl">
           <div className="flex items-center justify-between">
