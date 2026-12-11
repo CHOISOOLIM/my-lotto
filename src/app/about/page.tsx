@@ -21,7 +21,7 @@ export default function AboutPage() {
         <ul className="list-disc pl-5 space-y-1">
           <li>목표 등수별 번호 조합 만들기 (역대 전체 회차 통계와 최근 추세 반영)</li>
           <li>당첨금 독식 지수(S/A/B): 많은 사람이 고르는 번호 패턴을 피했는지 알려주는 지표</li>
-          <li>AI 조합과 자동 번호를 과거 회차에 넣어 비교해 보는 모의 시뮬레이터</li>
+          <li>최근 100회 동안 많이 나온 번호 TOP 10과 번호별 출현 횟수</li>
           <li>회차별 당첨번호 조회, 구매 용지 QR 스캔으로 내 번호 맞춰보기</li>
           <li>1·2등 당첨 판매점 조회</li>
         </ul>
