@@ -35,6 +35,15 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: '문의 접수가 아직 준비되지 않았습니다.' }, { status: 503 });
   }
 
+  // 흔한 실수: 채팅 ID 칸에 봇 토큰 앞부분(봇 자신의 번호)을 넣은 경우
+  if (chatId === token.split(':')[0]) {
+    console.error('[contact] TELEGRAM_CHAT_ID is the bot id, not your user id');
+    return NextResponse.json(
+      { error: '전송에 실패했습니다. 잠시 후 다시 시도해 주세요. (오류 코드: T403-BOTID)' },
+      { status: 502 }
+    );
+  }
+
   let body: Record<string, unknown>;
   try {
     body = await request.json();
@@ -79,8 +88,14 @@ export async function POST(request: Request) {
       console.error('[contact] Telegram error', res.status, detail?.description);
       // 원인 파악용 짧은 코드 (토큰 등 비밀 정보는 포함하지 않음)
       // T401: 봇 토큰이 틀렸거나 폐기됨 · T400/T403: 채팅 ID가 틀렸거나 봇에서 '시작'을 누르지 않음
+      const desc = String(detail?.description || '').toLowerCase();
+      let code = `T${res.status}`;
+      if (desc.includes("can't initiate")) code = 'T403-START'; // 봇 대화방에서 '시작'을 누르지 않음
+      else if (desc.includes('blocked')) code = 'T403-BLOCKED'; // 봇을 차단함
+      else if (desc.includes('bots can')) code = 'T403-BOTID'; // 채팅 ID에 봇 자신의 번호를 넣음
+      else if (desc.includes('chat not found')) code = 'T400-CHATID'; // 채팅 ID가 틀림
       return NextResponse.json(
-        { error: `전송에 실패했습니다. 잠시 후 다시 시도해 주세요. (오류 코드: T${res.status})` },
+        { error: `전송에 실패했습니다. 잠시 후 다시 시도해 주세요. (오류 코드: ${code})` },
         { status: 502 }
       );
     }
