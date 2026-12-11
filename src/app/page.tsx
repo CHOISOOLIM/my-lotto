@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { fetchAllDraws as loadAllDraws } from '../lib/supabaseData';
 import LottoChecker from '../components/LottoChecker';
 import WinningStoresFinder from '../components/WinningStoresFinder';
-import BacktestSimulator from '../components/BacktestSimulator';
+import HotNumbers from '../components/HotNumbers';
 import {
   TargetRank,
   DrawRecord,
@@ -686,10 +686,8 @@ export default function Home() {
           </section>
         )}
 
-        {/* 2. AI v3 vs 완전 자동 시뮬레이터 (데스크톱 전용) */}
-        <div className="hidden md:block">
-          <BacktestSimulator />
-        </div>
+        {/* 2. 최근 100회 많이 나온 번호 TOP 10 */}
+        <HotNumbers draws={allDraws} />
 
         {/* 3. 회차별 당첨 번호 조회 & QR / 내 번호 대조기 */}
         <LottoChecker />
