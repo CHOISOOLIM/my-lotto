@@ -29,7 +29,6 @@ export default function HotNumbers({ draws }: { draws: DrawRecord[] }) {
     [draws]
   );
   const hot = useMemo(() => computeHotNumbers(recent), [recent]);
-  const maxCount = hot[0]?.count ?? 1;
   const from = recent[recent.length - 1]?.draw_no;
   const to = recent[0]?.draw_no;
 
@@ -47,21 +46,12 @@ export default function HotNumbers({ draws }: { draws: DrawRecord[] }) {
       {hot.length === 0 ? (
         <p className="text-sm text-slate-400 text-center py-6">당첨 데이터를 불러오는 중입니다...</p>
       ) : (
-        <ol className="space-y-2">
+        <ol className="grid grid-cols-5 gap-x-1 gap-y-3">
           {hot.map((h, idx) => (
-            <li
-              key={h.num}
-              className="flex items-center gap-3 bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5"
-            >
-              <span className="w-8 shrink-0 whitespace-nowrap text-xs font-bold text-amber-300 text-right">{idx + 1}위</span>
-              <LottoBall num={h.num} size="sm" />
-              <div className="flex-1 h-2.5 bg-slate-800 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-amber-400 rounded-full"
-                  style={{ width: `${Math.round((h.count / maxCount) * 100)}%` }}
-                />
-              </div>
-              <span className="w-12 text-right text-sm font-extrabold text-white">{h.count}번</span>
+            <li key={h.num} className="flex flex-col items-center gap-1">
+              <span className="text-[11px] font-bold text-amber-300 leading-none">{idx + 1}위</span>
+              <LottoBall num={h.num} />
+              <span className="text-[11px] font-semibold text-slate-200 leading-none">{h.count}번</span>
             </li>
           ))}
         </ol>
