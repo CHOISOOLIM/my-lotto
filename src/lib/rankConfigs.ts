@@ -57,10 +57,10 @@ export const RANK_CONFIGS: Record<TargetRank, RankConfig> = {
   5: {
     rank: 5,
     title: '5등',
-    badge: '최대 분산',
-    subtitle: '5등 스타일: 최대한 다양한 번호로 넓게',
-    detail: '5~10게임 전체에 1~45번이 최대한 고르게 들어가도록 번호를 나눠 담아요.',
-    filterNote: '필터: 특정 번호 쏠림 차단 · 전 번호대 고르게 분산',
+    badge: '오래 쉰 번호',
+    subtitle: '5등 스타일: 최근에 안 나온 번호 위주',
+    detail: '최근 회차에 오래 나오지 않은 번호일수록 더 자주 뽑히게 해요. 많이 나온 번호 위주인 다른 스타일과 반대 방식이에요.',
+    filterNote: '필터: 3구간 이상 분산 · 3연번 제외',
   },
 };
 

@@ -86,11 +86,11 @@ async function syncWinningStores(supabase: any, drawNo: number) {
 }
 
 export async function GET(request: Request) {
+  // Vercel 크론은 'Authorization: Bearer <CRON_SECRET>'을 붙여 호출한다.
+  // 비밀번호가 설정되지 않았거나 다르면 누구도 실행할 수 없다.
+  const secret = process.env.CRON_SECRET;
   const authHeader = request.headers.get('authorization');
-  if (
-    process.env.CRON_SECRET &&
-    authHeader !== `Bearer ${process.env.CRON_SECRET}`
-  ) {
+  if (!secret || authHeader !== `Bearer ${secret}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
