@@ -5,6 +5,7 @@ import { Suspense } from 'react';
 import LottoBall from '../../../components/LottoBall';
 import { getAllDraws, getStoresForDraw } from '../../../lib/drawsServer';
 import { SITE_NAME } from '../../../lib/site';
+import { buildDrawStory } from '../../../lib/drawStory';
 import type { DrawRecord } from '../../../lib/lottoEngine';
 
 type Props = { params: Promise<{ no: string }> };
@@ -93,11 +94,12 @@ async function DrawContent({ params }: Props) {
 
   const prev = all.find((d) => d.draw_no === draw.draw_no - 1);
   const next = all.find((d) => d.draw_no === draw.draw_no + 1);
-  const carried = prev ? nums.filter((n) => prev.numbers.includes(n)) : [];
 
   // 이 회차까지(포함) 각 번호가 1등 번호로 나온 횟수
   const upTo = all.filter((d) => d.draw_no <= draw.draw_no);
   const freq = nums.map((n) => ({ n, count: upTo.filter((d) => d.numbers.includes(n)).length }));
+
+  const story = buildDrawStory(draw, all);
 
   const stores = await getStoresForDraw(draw.draw_no);
   const firstStores = stores.filter((s) => s.rank === 1);
@@ -129,6 +131,22 @@ async function DrawContent({ params }: Props) {
 
       <section className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-3">
         <h2 className="text-base font-bold text-white">{draw.draw_no}회 번호 분석</h2>
+        <div className="text-sm text-slate-300 leading-relaxed space-y-1">
+          {story.summary.map((s, i) => (
+            <p key={i}>{s}</p>
+          ))}
+        </div>
+        <details className="group text-sm text-slate-300">
+          <summary className="cursor-pointer list-none text-xs text-amber-400 select-none">
+            <span className="group-open:hidden">해설 더 보기 ▾</span>
+            <span className="hidden group-open:inline">해설 접기 ▴</span>
+          </summary>
+          <div className="mt-2 space-y-1.5 leading-relaxed">
+            {story.details.map((s, i) => (
+              <p key={i}>{s}</p>
+            ))}
+          </div>
+        </details>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           <Stat label="번호 합계" value={String(sum)} />
           <Stat label="홀 : 짝" value={`${odd} : ${6 - odd}`} />
@@ -140,12 +158,6 @@ async function DrawContent({ params }: Props) {
             구간별 개수:{' '}
             {ranges.map((r) => `${r.label}번 ${r.count}개`).join(' · ')}
           </p>
-          {prev && (
-            <p>
-              직전 {prev.draw_no}회와 겹친 번호:{' '}
-              {carried.length > 0 ? carried.join(', ') : '없음'}
-            </p>
-          )}
         </div>
         <div className="space-y-1">
           <h3 className="text-sm font-semibold text-white">번호별 역대 출현 횟수 (1~{draw.draw_no}회 기준)</h3>
@@ -193,6 +205,12 @@ async function DrawContent({ params }: Props) {
           번호 조합 만들기
         </Link>
       </section>
+
+      <p className="text-center text-xs text-slate-500">
+        <Link href="/guide" className="hover:text-slate-300 underline underline-offset-2">
+          당첨 확률·당첨금 세금 등 로또 안내 글 보기
+        </Link>
+      </p>
 
       <nav className="flex justify-between text-sm">
         {prev ? (

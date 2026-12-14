@@ -6,6 +6,7 @@ export default function SiteFooter() {
     <footer className="border-t border-slate-800 mt-10 py-6 px-4 text-center text-xs text-slate-500 space-y-2">
       <nav className="flex flex-wrap justify-center gap-x-4 gap-y-1">
         <Link href="/draw" className="hover:text-slate-300">회차별 당첨번호</Link>
+        <Link href="/guide" className="hover:text-slate-300">로또 안내</Link>
         <Link href="/about" className="hover:text-slate-300">사이트 소개</Link>
         <Link href="/privacy" className="hover:text-slate-300">개인정보처리방침</Link>
       </nav>
