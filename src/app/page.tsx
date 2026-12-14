@@ -464,17 +464,34 @@ export default function Home() {
         {/* 3. 1·2등 당첨 판매점 조회 */}
         <WinningStoresFinder latestDrawNo={latestDraw?.draw_no} />
 
-        {/* 4. 하단 수익화 / 쿠팡 파트너스 개발자 후원 슬롯 */}
+        {/* 개발자에게 의견 보내기 */}
+        <Link
+          href="/contact"
+          className="flex items-center justify-between gap-3 bg-indigo-950/50 hover:bg-indigo-900/50 border border-indigo-400/40 rounded-2xl px-5 py-4 transition"
+        >
+          <span>
+            <span className="block text-sm font-bold text-white">💬 개발자에게 의견 보내기</span>
+            <span className="block text-xs text-indigo-200/80 mt-0.5">
+              오류 제보, 기능 제안 모두 환영해요. 개발자가 직접 읽어요.
+            </span>
+          </span>
+          <span className="shrink-0 text-xs font-bold px-3 py-2 rounded-lg bg-indigo-500 text-white">문의하기</span>
+        </Link>
+
+        {/* 쿠팡 파트너스 제휴 링크 (법적 고지 문구를 링크 위에 표시) */}
         <section className="bg-slate-900/90 border border-amber-500/30 rounded-2xl p-5 space-y-3 shadow-lg">
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-amber-400">
                 ☕ 무료 서비스 유지를 위한 개발자 후원하기
               </span>
-              <span className="text-[10px] text-slate-500">제휴 후원</span>
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded border border-slate-600 text-slate-300">광고</span>
             </div>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              아래 링크를 통해 쿠팡에서 평소 필요한 상품을 구매하시면 추가 비용 없이 개발자의 서버 운영에 큰 도움이 됩니다.
+            <p className="text-xs text-slate-200 leading-relaxed bg-slate-950/70 border border-slate-700 rounded-lg px-3 py-2">
+              이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.
+            </p>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              아래 링크로 쿠팡에서 구매하시면 구매자에게 추가 비용 없이 서버 운영에 도움이 됩니다.
             </p>
           </div>
 
@@ -503,9 +520,6 @@ export default function Home() {
             ))}
           </div>
 
-          <p className="text-[10px] text-slate-500 text-center pt-1">
-            이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.
-          </p>
         </section>
       </div>
     </main>
