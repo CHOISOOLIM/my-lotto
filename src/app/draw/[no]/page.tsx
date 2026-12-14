@@ -190,7 +190,7 @@ async function DrawContent({ params }: Props) {
       <section className="bg-indigo-950/40 border border-indigo-400/30 rounded-2xl p-5 text-center space-y-2">
         <p className="text-sm text-slate-200">다음 회차 번호가 고민된다면 역대 통계로 조합을 만들어 보세요.</p>
         <Link href="/" className="inline-block bg-amber-400 text-slate-950 font-bold text-sm rounded-xl px-4 py-2">
-          AI 번호 조합 만들기
+          번호 조합 만들기
         </Link>
       </section>
 

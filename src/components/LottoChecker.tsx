@@ -194,7 +194,7 @@ export default function LottoChecker() {
     <section className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-4 shadow-xl">
       <div>
         <h2 className="text-base font-bold text-white">
-          3. 당첨 번호 조회 &amp; QR / 내 번호 대조
+          2. 당첨 번호 조회 &amp; QR / 내 번호 대조
         </h2>
         <p className="text-xs text-slate-400 mt-0.5">
           역대 회차 당첨 번호 확인 및 구매 용지 QR 스캔 자동 채점

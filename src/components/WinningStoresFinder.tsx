@@ -102,7 +102,7 @@ export default function WinningStoresFinder({ latestDrawNo }: { latestDrawNo?: n
           <h2 className="text-base font-bold text-white flex items-center gap-2">
             <span>3. 1·2등 당첨 판매점 조회</span>
             <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 font-semibold">
-              명당 찾기
+              위치 확인
             </span>
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
@@ -185,7 +185,7 @@ export default function WinningStoresFinder({ latestDrawNo }: { latestDrawNo?: n
           type="text"
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
-          placeholder="상호명 또는 동네/도로명 검색 (예: 광명, 가산, 복권명당)"
+          placeholder="상호명 또는 동네/도로명 검색 (예: 광명, 가산, 로또)"
           className="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none"
         />
       </div>

@@ -43,42 +43,42 @@ const RANK_CONFIGS: Record<TargetRank, RankConfig> = {
   1: {
     rank: 1,
     title: '1등',
-    badge: '고배당 · 독식 최적화',
-    subtitle: '1등 독식 배당 공략 (v3 엔진)',
-    detail: '역대 전체 장기 통계(60%) + 최근 20회 추세(40%) 결합 및 생일 외 고번호(32~45) 배당 방어',
+    badge: '덜 나눠 갖기',
+    subtitle: '1등 스타일: 당첨되면 덜 나눠 갖는 조합',
+    detail: '많은 사람이 고르는 생일 숫자(1~31)와 인기 패턴을 피하고 32~45번을 2개 이상 넣어요. 역대 통계(60%)와 최근 20회 흐름(40%)을 섞어 번호를 골라요.',
     filterNote: '필터: 합계 115~165 · 홀짝 2:4~4:2 · 4구간 분산 · 고번호 2개+ · 3연번 제외',
   },
   2: {
     rank: 2,
     title: '2등',
-    badge: '고배당 · 보너스 적중',
-    subtitle: '2등 보너스볼 정밀 공략 (v3)',
-    detail: '최근 100회차 보너스볼 출현 빈도 상위권 + 장단기 주력 번호 교차 배합',
+    badge: '보너스 번호 반영',
+    subtitle: '2등 스타일: 보너스 번호 통계를 더한 조합',
+    detail: '최근 100회 보너스 번호로 자주 나온 번호에 가중치를 더하고, 역대·최근 통계를 함께 반영해요.',
     filterNote: '필터: 합계 105~175 · 3구간 이상 분산 · 3연번 제외',
   },
   3: {
     rank: 3,
     title: '3등',
-    badge: '중위험 · 실속 당첨',
-    subtitle: '3등 5개 적중 밸런스 (v3)',
-    detail: '장단기 빈출 번호군 안정 반영 + 게임 간 중복 감쇠 알고리즘',
+    badge: '균형형',
+    subtitle: '3등 스타일: 한쪽으로 쏠리지 않는 균형 조합',
+    detail: '자주 나온 번호만 몰리지 않도록 상한을 두고, 게임마다 번호가 조금씩 달라지게 해요.',
     filterNote: '필터: 3구간 이상 분산 · 동일 번호 과다 중복 억제',
   },
   4: {
     rank: 4,
     title: '4등',
-    badge: '안정형 · 5만원 목표',
-    subtitle: '4등 고정 당첨 커버리지 (v3)',
-    detail: '게임 간 중복 감쇠(45%) 엔진으로 다수 게임 구매 시 번호대 넓게 포진',
+    badge: '여러 게임용',
+    subtitle: '4등 스타일: 여러 게임끼리 겹치지 않게',
+    detail: '한 번 뽑힌 번호는 다음 게임에서 덜 나오게 해서, 여러 게임을 만들 때 번호가 넓게 퍼지게 해요.',
     filterNote: '필터: 게임 간 번호 겹침 최소화 커버리지 알고리즘 적용',
   },
   5: {
     rank: 5,
     title: '5등',
-    badge: '저위험 · 본전 회수형',
-    subtitle: '5등 3개 적중 최다 커버리지 (v3 엔진)',
-    detail: '뽑힌 번호의 다음 게임 가중치를 즉시 감쇠해 5~10게임 전체 커버리지 극대화',
-    filterNote: '필터: 특정 번호 중복 쏠림 차단 · 전 번호대 고른 분산 추출',
+    badge: '최대 분산',
+    subtitle: '5등 스타일: 최대한 다양한 번호로 넓게',
+    detail: '5~10게임 전체에 1~45번이 최대한 고르게 들어가도록 번호를 나눠 담아요.',
+    filterNote: '필터: 특정 번호 쏠림 차단 · 전 번호대 고르게 분산',
   },
 };
 
@@ -222,7 +222,7 @@ export default function Home() {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       targetDrawNo: nextDrawNo,
       numbers: game.numbers,
-      rankLabel: `${selectedRank}등 전략`,
+      rankLabel: `${selectedRank}등 스타일`,
       monopolyGrade: game.monopolyGrade,
     };
     persistTickets([newTicket, ...savedTickets].slice(0, 30));
@@ -235,7 +235,7 @@ export default function Home() {
       id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
       targetDrawNo: nextDrawNo,
       numbers: g.numbers,
-      rankLabel: `${selectedRank}등 전략`,
+      rankLabel: `${selectedRank}등 스타일`,
       monopolyGrade: g.monopolyGrade,
     }));
     persistTickets([...newItems, ...savedTickets].slice(0, 30));
@@ -249,7 +249,7 @@ export default function Home() {
     if (generatedGames.length === 0) return;
     const nextDrawNo = latestDraw ? latestDraw.draw_no + 1 : undefined;
     const text = buildGamesShareText(generatedGames, selectedRank, nextDrawNo);
-    const result = await shareOrCopyText('AI 로또 v3 추천 조합', text);
+    const result = await shareOrCopyText('로또 번호 조합', text);
     if (result === 'copied') {
       setShareFeedback('공유 문구가 복사되었습니다! 카톡·카페에 붙여넣기 하세요.');
       setTimeout(() => setShareFeedback(''), 2500);
@@ -268,14 +268,14 @@ export default function Home() {
         <header className="text-center space-y-2.5">
           <div className="inline-block px-3.5 py-1 rounded-full bg-indigo-950/90 border border-indigo-500/30 text-indigo-300 text-xs font-semibold">
             {latestDraw
-              ? `역대 1~${latestDraw.draw_no}회차 전체 데이터 실시간 분석 v3`
-              : '역대 당첨 데이터 실시간 분석 v3'}
+              ? `역대 1~${latestDraw.draw_no}회차 당첨번호 통계`
+              : '역대 당첨번호 통계'}
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-amber-400">
-            목표 등수 선택형 AI 로또 분석기
+            목표 등수 선택형 로또 통계 분석기
           </h1>
           <p className="text-xs sm:text-sm text-slate-400">
-            장단기 통계와 독식 배당 지수(Anti-Crowd)로 기대 수익을 최적화하는 데이터 조합 엔진입니다.
+            역대 당첨번호 통계로 번호 조합을 재미있게 만들어 보는 무료 도구입니다.
           </p>
         </header>
 
@@ -378,6 +378,9 @@ export default function Home() {
             <p className="text-xs text-slate-300">{currentConfig.detail}</p>
             <p className="text-[11px] text-slate-500 pt-0.5">
               {currentConfig.filterNote}
+            </p>
+            <p className="text-[11px] text-slate-400 pt-0.5">
+              ※ 어떤 스타일을 골라도 당첨 확률은 같아요. 번호를 고르는 방식만 달라집니다.
             </p>
           </div>
 
@@ -487,7 +490,7 @@ export default function Home() {
             >
               {isLoading
                 ? '역대 전체 데이터 분석 중...'
-                : `${selectedRank}등 맞춤 번호 ${gameCount}게임 추출하기`}
+                : `${selectedRank}등 스타일로 ${gameCount}게임 만들기`}
             </button>
           </div>
 
@@ -530,18 +533,18 @@ export default function Home() {
               {showMonopolyGuide && (
                 <div className="bg-slate-950/90 border border-amber-400/30 rounded-xl p-3.5 text-xs text-slate-300 space-y-2 leading-relaxed">
                   <p>
-                    같은 1등이라도 생일(1~31번)이나 인기 패턴 번호가 나오면 당첨자가 몰려 실수령액이 반토막 납니다.{' '}
-                    <strong className="text-amber-300">독식 등급</strong>은 대중이 몰리는 번호 패턴을 얼마나 잘 피했는지 분석한 배당 방어 지수입니다.
+                    1등에 당첨돼도 같은 번호를 고른 사람이 많으면 당첨금을 나눠 가져요.{' '}
+                    <strong className="text-amber-300">독식 등급</strong>은 많은 사람이 고르는 번호 패턴(생일 숫자 1~31, 연속 번호 등)을 얼마나 피했는지 보여주는 참고 지표예요. 당첨 확률과는 관계없어요.
                   </p>
                   <ul className="space-y-1 text-[11px] text-slate-400">
                     <li>
-                      <strong className="text-amber-300">• S등급 (최상위 독식형):</strong> 1~31번 편중 및 인기 패턴을 배제해 1등 당첨 시 고액 단독·소수 당첨 확률 극대화
+                      <strong className="text-amber-300">• S등급:</strong> 인기 패턴을 많이 피한 조합 (당첨되면 나눠 가질 가능성이 낮은 편)
                     </li>
                     <li>
-                      <strong className="text-sky-300">• A등급 (우수 분산형):</strong> 대중적 패턴을 피한 균형 조합으로 평균 이상의 안정적 당첨금 방어
+                      <strong className="text-sky-300">• A등급:</strong> 인기 패턴을 어느 정도 피한 조합
                     </li>
                     <li>
-                      <strong className="text-slate-300">• B등급 (일반 배당형):</strong> 저번호(1~31) 비중이 높아 당첨 시 다수 분할 리스크가 존재하는 조합
+                      <strong className="text-slate-300">• B등급:</strong> 1~31번 비중이 높아 당첨되면 나눠 가질 가능성이 높은 편
                     </li>
                   </ul>
                 </div>
