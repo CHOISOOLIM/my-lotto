@@ -5,82 +5,16 @@ import Link from 'next/link';
 import { fetchAllDraws as loadAllDraws } from '../lib/supabaseData';
 import LottoChecker from '../components/LottoChecker';
 import WinningStoresFinder from '../components/WinningStoresFinder';
+import { useRouter } from 'next/navigation';
+import { TargetRank, DrawRecord, evaluateGame } from '../lib/lottoEngine';
 import {
-  TargetRank,
-  DrawRecord,
-  GeneratedGame,
-  MonopolyGrade,
-  generateGamesFromHistory,
-  evaluateGame,
-} from '../lib/lottoEngine';
-import {
-  buildGamesShareText,
-  shareOrCopyText,
-  downloadTicketImage,
-} from '../lib/shareUtils';
+  RANK_CONFIGS,
+  SavedTicket,
+  getBallColor,
+  loadSavedTickets,
+  storeSavedTickets,
+} from '../lib/rankConfigs';
 
-
-const STORAGE_KEY = 'my_lotto_saved_tickets_v3';
-
-interface SavedTicket {
-  id: string;
-  targetDrawNo: number;
-  numbers: number[];
-  rankLabel: string;
-  monopolyGrade: MonopolyGrade;
-}
-
-interface RankConfig {
-  rank: TargetRank;
-  title: string;
-  badge: string;
-  subtitle: string;
-  detail: string;
-  filterNote: string;
-}
-
-const RANK_CONFIGS: Record<TargetRank, RankConfig> = {
-  1: {
-    rank: 1,
-    title: '1등',
-    badge: '덜 나눠 갖기',
-    subtitle: '1등 스타일: 당첨되면 덜 나눠 갖는 조합',
-    detail: '많은 사람이 고르는 생일 숫자(1~31)와 인기 패턴을 피하고 32~45번을 2개 이상 넣어요. 역대 통계(60%)와 최근 20회 흐름(40%)을 섞어 번호를 골라요.',
-    filterNote: '필터: 합계 115~165 · 홀짝 2:4~4:2 · 4구간 분산 · 고번호 2개+ · 3연번 제외',
-  },
-  2: {
-    rank: 2,
-    title: '2등',
-    badge: '보너스 번호 반영',
-    subtitle: '2등 스타일: 보너스 번호 통계를 더한 조합',
-    detail: '최근 100회 보너스 번호로 자주 나온 번호에 가중치를 더하고, 역대·최근 통계를 함께 반영해요.',
-    filterNote: '필터: 합계 105~175 · 3구간 이상 분산 · 3연번 제외',
-  },
-  3: {
-    rank: 3,
-    title: '3등',
-    badge: '균형형',
-    subtitle: '3등 스타일: 한쪽으로 쏠리지 않는 균형 조합',
-    detail: '자주 나온 번호만 몰리지 않도록 상한을 두고, 게임마다 번호가 조금씩 달라지게 해요.',
-    filterNote: '필터: 3구간 이상 분산 · 동일 번호 과다 중복 억제',
-  },
-  4: {
-    rank: 4,
-    title: '4등',
-    badge: '여러 게임용',
-    subtitle: '4등 스타일: 여러 게임끼리 겹치지 않게',
-    detail: '한 번 뽑힌 번호는 다음 게임에서 덜 나오게 해서, 여러 게임을 만들 때 번호가 넓게 퍼지게 해요.',
-    filterNote: '필터: 게임 간 번호 겹침 최소화 커버리지 알고리즘 적용',
-  },
-  5: {
-    rank: 5,
-    title: '5등',
-    badge: '최대 분산',
-    subtitle: '5등 스타일: 최대한 다양한 번호로 넓게',
-    detail: '5~10게임 전체에 1~45번이 최대한 고르게 들어가도록 번호를 나눠 담아요.',
-    filterNote: '필터: 특정 번호 쏠림 차단 · 전 번호대 고르게 분산',
-  },
-};
 
 const AFFILIATE_ITEMS = [
   {
@@ -99,28 +33,10 @@ const AFFILIATE_ITEMS = [
   },
 ];
 
-function getBallColor(num: number): string {
-  if (num <= 10) return 'bg-amber-400 text-slate-950';
-  if (num <= 20) return 'bg-sky-400 text-slate-950';
-  if (num <= 30) return 'bg-rose-400 text-white';
-  if (num <= 40) return 'bg-slate-400 text-slate-950';
-  return 'bg-emerald-400 text-slate-950';
-}
-
-function getGradeBadgeStyle(grade: MonopolyGrade): string {
-  if (grade === 'S') return 'bg-amber-400/20 text-amber-300 border-amber-400/40';
-  if (grade === 'A') return 'bg-sky-400/20 text-sky-300 border-sky-400/40';
-  return 'bg-slate-800 text-slate-400 border-slate-700';
-}
-
 export default function Home() {
+  const router = useRouter();
   const [selectedRank, setSelectedRank] = useState<TargetRank>(1);
   const [gameCount, setGameCount] = useState<number>(5);
-  const [generatedGames, setGeneratedGames] = useState<GeneratedGame[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(false);
-  const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
-  const [shareFeedback, setShareFeedback] = useState<string>('');
-  const [showMonopolyGuide, setShowMonopolyGuide] = useState<boolean>(false);
 
   const [allDraws, setAllDraws] = useState<DrawRecord[]>([]);
   const [latestDraw, setLatestDraw] = useState<DrawRecord | null>(null);
@@ -140,7 +56,7 @@ export default function Home() {
       try {
         records = await loadAllDraws();
       } catch {
-        // 불러오기 실패 시 버튼을 누를 때 다시 시도
+        // 불러오기 실패 시 직전 회차 박스만 숨김
       }
 
       if (records.length > 0) {
@@ -150,23 +66,12 @@ export default function Home() {
     }
     fetchAllDraws();
 
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        setSavedTickets(JSON.parse(raw));
-      }
-    } catch {
-      // ignore storage error
-    }
+    setSavedTickets(loadSavedTickets());
   }, []);
 
   function persistTickets(next: SavedTicket[]) {
     setSavedTickets(next);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // ignore storage error
-    }
+    storeSavedTickets(next);
   }
 
   function toggleCustomNumber(num: number) {
@@ -187,79 +92,16 @@ export default function Home() {
     }
   }
 
-  async function handleGenerate() {
-    setIsLoading(true);
-    setCopiedIdx(null);
-    setShareFeedback('');
-
-    try {
-      let history = allDraws;
-      if (history.length === 0) {
-        history = await loadAllDraws();
-        setAllDraws(history);
-        if (history[0]) setLatestDraw(history[0]);
-      }
-
-      const games = generateGamesFromHistory(history, selectedRank, gameCount, {
-        fixedNumbers,
-        excludedNumbers,
-      });
-      setGeneratedGames(games);
-    } finally {
-      setIsLoading(false);
-    }
-  }
-
-  function handleCopyGame(nums: number[], idx: number) {
-    navigator.clipboard.writeText(nums.join(', '));
-    setCopiedIdx(idx);
-    setTimeout(() => setCopiedIdx(null), 1500);
-  }
-
-  function handleSaveGame(game: GeneratedGame) {
-    const nextDrawNo = latestDraw ? latestDraw.draw_no + 1 : 1;
-    const newTicket: SavedTicket = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      targetDrawNo: nextDrawNo,
-      numbers: game.numbers,
-      rankLabel: `${selectedRank}등 스타일`,
-      monopolyGrade: game.monopolyGrade,
-    };
-    persistTickets([newTicket, ...savedTickets].slice(0, 30));
-  }
-
-  function handleSaveAll() {
-    if (generatedGames.length === 0) return;
-    const nextDrawNo = latestDraw ? latestDraw.draw_no + 1 : 1;
-    const newItems: SavedTicket[] = generatedGames.map((g, idx) => ({
-      id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
-      targetDrawNo: nextDrawNo,
-      numbers: g.numbers,
-      rankLabel: `${selectedRank}등 스타일`,
-      monopolyGrade: g.monopolyGrade,
-    }));
-    persistTickets([...newItems, ...savedTickets].slice(0, 30));
+  // 결과는 별도 페이지(/picks)에서 보여준다 — 첫 화면을 깔끔하게 유지
+  function handleGenerate() {
+    const q = new URLSearchParams({ rank: String(selectedRank), games: String(gameCount) });
+    if (fixedNumbers.length > 0) q.set('fixed', fixedNumbers.join(','));
+    if (excludedNumbers.length > 0) q.set('ex', excludedNumbers.join(','));
+    router.push(`/picks?${q.toString()}`);
   }
 
   function handleDeleteTicket(id: string) {
     persistTickets(savedTickets.filter((t) => t.id !== id));
-  }
-
-  async function handleShareGenerated() {
-    if (generatedGames.length === 0) return;
-    const nextDrawNo = latestDraw ? latestDraw.draw_no + 1 : undefined;
-    const text = buildGamesShareText(generatedGames, selectedRank, nextDrawNo);
-    const result = await shareOrCopyText('로또 번호 조합', text);
-    if (result === 'copied') {
-      setShareFeedback('공유 문구가 복사되었습니다! 카톡·카페에 붙여넣기 하세요.');
-      setTimeout(() => setShareFeedback(''), 2500);
-    }
-  }
-
-  function handleDownloadCard() {
-    if (generatedGames.length === 0) return;
-    const nextDrawNo = latestDraw ? latestDraw.draw_no + 1 : undefined;
-    downloadTicketImage(generatedGames, selectedRank, nextDrawNo);
   }
 
   return (
@@ -371,10 +213,31 @@ export default function Home() {
             ))}
           </div>
 
+          <p className="text-xs font-semibold text-indigo-300">{currentConfig.subtitle}</p>
+
+          <div className="flex gap-2">
+            <select
+              value={gameCount}
+              onChange={(e) => setGameCount(Number(e.target.value))}
+              aria-label="게임 수"
+              className="bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-3 text-sm text-white font-medium focus:outline-none focus:border-indigo-500"
+            >
+              <option value={1}>1게임</option>
+              <option value={3}>3게임</option>
+              <option value={5}>5게임</option>
+              <option value={10}>10게임</option>
+            </select>
+
+            <button
+              type="button"
+              onClick={handleGenerate}
+              className="flex-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm sm:text-base py-3 px-4 rounded-xl shadow-lg shadow-amber-500/25 transition-all"
+            >
+              {`${selectedRank}등 스타일로 ${gameCount}게임 만들기 ›`}
+            </button>
+          </div>
+
           <div className="bg-slate-950/80 border border-slate-800/90 rounded-xl p-4 space-y-1.5">
-            <div className="text-sm font-bold text-indigo-300">
-              {currentConfig.subtitle}
-            </div>
             <p className="text-xs text-slate-300">{currentConfig.detail}</p>
             <p className="text-[11px] text-slate-500 pt-0.5">
               {currentConfig.filterNote}
@@ -470,145 +333,6 @@ export default function Home() {
             )}
           </div>
 
-          <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
-            <select
-              value={gameCount}
-              onChange={(e) => setGameCount(Number(e.target.value))}
-              className="bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-3 text-xs sm:text-sm text-white font-medium focus:outline-none focus:border-indigo-500"
-            >
-              <option value={1}>1게임 (1,000원)</option>
-              <option value={3}>3게임 (3,000원)</option>
-              <option value={5}>5게임 (5,000원 · 1장)</option>
-              <option value={10}>10게임 (10,000원 · 2장)</option>
-            </select>
-
-            <button
-              type="button"
-              onClick={handleGenerate}
-              disabled={isLoading}
-              className="flex-1 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-extrabold text-sm py-3 px-5 rounded-xl shadow-lg shadow-amber-500/25 transition-all"
-            >
-              {isLoading
-                ? '역대 전체 데이터 분석 중...'
-                : `${selectedRank}등 스타일로 ${gameCount}게임 만들기`}
-            </button>
-          </div>
-
-          {generatedGames.length > 0 && (
-            <div className="space-y-2 pt-3 border-t border-slate-800">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
-                <button
-                  type="button"
-                  onClick={() => setShowMonopolyGuide(!showMonopolyGuide)}
-                  className="inline-flex items-center gap-1 text-[11px] text-amber-300/90 hover:text-amber-300 underline underline-offset-2 font-medium transition"
-                >
-                  <span>💡 독식 등급(S/A/B)이란?</span>
-                  <span className="text-[10px]">{showMonopolyGuide ? '▲' : '▼'}</span>
-                </button>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={handleShareGenerated}
-                    className="text-[11px] px-2.5 py-1.5 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/40 text-amber-300 font-bold transition"
-                  >
-                    📤 카톡·친구 공유
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleDownloadCard}
-                    className="hidden md:inline-flex items-center text-[11px] px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-bold transition"
-                  >
-                    🖼️ 이미지 저장
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSaveAll}
-                    className="hidden md:inline-flex items-center text-[11px] px-2.5 py-1.5 rounded-lg bg-indigo-600/30 hover:bg-indigo-600/50 border border-indigo-500/40 text-indigo-200 font-bold transition"
-                  >
-                    📌 전체 보관함
-                  </button>
-                </div>
-              </div>
-
-              {showMonopolyGuide && (
-                <div className="bg-slate-950/90 border border-amber-400/30 rounded-xl p-3.5 text-xs text-slate-300 space-y-2 leading-relaxed">
-                  <p>
-                    1등에 당첨돼도 같은 번호를 고른 사람이 많으면 당첨금을 나눠 가져요.{' '}
-                    <strong className="text-amber-300">독식 등급</strong>은 많은 사람이 고르는 번호 패턴(생일 숫자 1~31, 연속 번호 등)을 얼마나 피했는지 보여주는 참고 지표예요. 당첨 확률과는 관계없어요.
-                  </p>
-                  <ul className="space-y-1 text-[11px] text-slate-400">
-                    <li>
-                      <strong className="text-amber-300">• S등급:</strong> 인기 패턴을 많이 피한 조합 (당첨되면 나눠 가질 가능성이 낮은 편)
-                    </li>
-                    <li>
-                      <strong className="text-sky-300">• A등급:</strong> 인기 패턴을 어느 정도 피한 조합
-                    </li>
-                    <li>
-                      <strong className="text-slate-300">• B등급:</strong> 1~31번 비중이 높아 당첨되면 나눠 가질 가능성이 높은 편
-                    </li>
-                  </ul>
-                </div>
-              )}
-
-              {shareFeedback && (
-                <div className="text-[11px] text-amber-300 bg-amber-950/40 border border-amber-500/30 rounded-lg px-3 py-1.5 text-center">
-                  {shareFeedback}
-                </div>
-              )}
-
-              {generatedGames.map((game, idx) => (
-                <div
-                  key={idx}
-                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-xs font-bold text-slate-500 w-4">
-                      {String.fromCharCode(65 + (idx % 26))}
-                    </span>
-                    <div className="flex gap-1.5">
-                      {game.numbers.map((num) => (
-                        <span
-                          key={num}
-                          className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-xs font-extrabold shadow ${getBallColor(
-                            num
-                          )}`}
-                        >
-                          {num}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between sm:justify-end gap-1.5 pl-6 sm:pl-0">
-                    <span
-                      className={`text-[10px] px-1.5 py-0.5 rounded border font-bold ${getGradeBadgeStyle(
-                        game.monopolyGrade
-                      )}`}
-                    >
-                      독식 {game.monopolyGrade}
-                    </span>
-                    <span className="text-[10px] text-slate-400">
-                      합{game.sum} · {game.oddCount}:{6 - game.oddCount} · {game.sectionCount}구간
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleSaveGame(game)}
-                      className="text-[11px] px-2 py-1 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/40 text-indigo-300 font-medium transition"
-                    >
-                      저장
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleCopyGame(game.numbers, idx)}
-                      className="text-[11px] px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium transition"
-                    >
-                      {copiedIdx === idx ? '복사됨' : '복사'}
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
         </section>
 
         {/* 내 번호 보관함 (자동 채점) */}
