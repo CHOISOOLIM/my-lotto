@@ -47,6 +47,7 @@ export default function Home() {
   const [excludedNumbers, setExcludedNumbers] = useState<number[]>([]);
 
   const [savedTickets, setSavedTickets] = useState<SavedTicket[]>([]);
+  const [confirmClear, setConfirmClear] = useState<boolean>(false);
 
   const currentConfig = RANK_CONFIGS[selectedRank];
 
@@ -338,23 +339,52 @@ export default function Home() {
         {/* 내 번호 보관함 (자동 채점) */}
         {savedTickets.length > 0 && (
           <section className="bg-slate-900/90 border border-emerald-500/30 rounded-2xl p-5 space-y-3 shadow-xl">
-            <div className="flex items-center justify-between">
+            <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 className="text-base font-bold text-white">
-                  📌 내 번호 보관함 (자동 채점)
+                  📌 내 번호 보관함
                 </h2>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  저장한 번호는 해당 회차 추첨 결과가 등록되면 자동으로 당첨 여부가 표시됩니다.
+                  추첨 결과가 나오면 자동으로 채점돼요.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => persistTickets([])}
-                className="text-[11px] text-slate-500 hover:text-rose-400"
-              >
-                전체 삭제
-              </button>
+              {!confirmClear && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmClear(true)}
+                  className="shrink-0 text-xs font-bold px-3 py-2 rounded-lg border border-rose-400/60 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 transition"
+                >
+                  🗑 전체 삭제
+                </button>
+              )}
             </div>
+
+            {confirmClear && (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-rose-400/50 bg-rose-950/40 px-3 py-2.5">
+                <span className="text-xs font-semibold text-rose-200">
+                  저장한 번호 {savedTickets.length}개를 모두 지울까요?
+                </span>
+                <span className="flex gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClear(false)}
+                    className="text-xs font-bold px-3 py-2 rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition"
+                  >
+                    취소
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      persistTickets([]);
+                      setConfirmClear(false);
+                    }}
+                    className="text-xs font-bold px-3 py-2 rounded-lg bg-rose-500 text-white hover:bg-rose-400 transition"
+                  >
+                    모두 삭제
+                  </button>
+                </span>
+              </div>
+            )}
 
             <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
               {savedTickets.map((ticket) => {
@@ -417,7 +447,7 @@ export default function Home() {
                     <button
                       type="button"
                       onClick={() => handleDeleteTicket(ticket.id)}
-                      className="text-[11px] text-slate-500 hover:text-rose-400 self-end sm:self-center"
+                      className="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-rose-500/20 hover:text-rose-300 self-end sm:self-center transition"
                     >
                       삭제
                     </button>
