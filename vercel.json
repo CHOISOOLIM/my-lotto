@@ -10,6 +10,10 @@
     {
       "path": "/api/cron/threads-post",
       "schedule": "0 8 * * 5"
+    },
+    {
+      "path": "/api/cron/instagram-post",
+      "schedule": "0 8 * * 5"
     }
   ]
 }

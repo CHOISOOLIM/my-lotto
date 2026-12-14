@@ -1,0 +1,103 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+// 공식 Instagram API (Instagram 로그인 방식)
+// https://developers.facebook.com/documentation/instagram-platform/content-publishing
+const GRAPH = 'https://graph.instagram.com';
+const VERSION = 'v26.0';
+const DAY = 24 * 60 * 60 * 1000;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Db = SupabaseClient<any, any, any>;
+
+export interface InstagramAuthRow {
+  access_token: string;
+  refreshed_at: string;
+  expires_at: string | null;
+  ig_user_id: string | null;
+  last_posted_draw: number | null;
+}
+
+async function call(url: string, init?: RequestInit) {
+  const res = await fetch(url, { ...init, cache: 'no-store' });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || json.error) {
+    const msg = json?.error?.message || `HTTP ${res.status}`;
+    throw new Error(`Instagram API: ${msg}`);
+  }
+  return json;
+}
+
+// 저장된 토큰을 읽는다. 아직 없으면 Vercel 환경변수 INSTAGRAM_ACCESS_TOKEN으로 처음 저장한다.
+// (앱 대시보드에서 만든 토큰은 60일짜리 장기 토큰)
+export async function loadInstagramAuth(supabase: Db): Promise<InstagramAuthRow> {
+  const { data, error } = await supabase
+    .from('instagram_auth')
+    .select('access_token, refreshed_at, expires_at, ig_user_id, last_posted_draw')
+    .eq('id', 1)
+    .maybeSingle();
+  if (error) throw new Error(`instagram_auth 조회 실패: ${error.message}`);
+  if (data) return data as InstagramAuthRow;
+
+  const token = process.env.INSTAGRAM_ACCESS_TOKEN;
+  if (!token) throw new Error('INSTAGRAM_ACCESS_TOKEN 환경변수가 없습니다.');
+  const me = await call(`${GRAPH}/${VERSION}/me?${new URLSearchParams({ fields: 'user_id,username', access_token: token })}`);
+  const row = {
+    id: 1,
+    access_token: token,
+    refreshed_at: new Date().toISOString(),
+    expires_at: null,
+    ig_user_id: String(me.user_id),
+    last_posted_draw: null,
+  };
+  const { error: insErr } = await supabase.from('instagram_auth').upsert(row);
+  if (insErr) throw new Error(`instagram_auth 저장 실패: ${insErr.message}`);
+  return row;
+}
+
+// 60일 만료를 막기 위해 매주 갱신 (발급 후 24시간이 지나야 갱신 가능)
+export async function refreshInstagramIfNeeded(supabase: Db, auth: InstagramAuthRow): Promise<InstagramAuthRow> {
+  if (Date.now() - new Date(auth.refreshed_at).getTime() < DAY) return auth;
+  const q = new URLSearchParams({ grant_type: 'ig_refresh_token', access_token: auth.access_token });
+  const j = await call(`${GRAPH}/refresh_access_token?${q}`);
+  const next = {
+    ...auth,
+    access_token: j.access_token as string,
+    refreshed_at: new Date().toISOString(),
+    expires_at: new Date(Date.now() + Number(j.expires_in) * 1000).toISOString(),
+  };
+  const { error } = await supabase
+    .from('instagram_auth')
+    .update({ access_token: next.access_token, refreshed_at: next.refreshed_at, expires_at: next.expires_at })
+    .eq('id', 1);
+  if (error) throw new Error(`토큰 갱신 저장 실패: ${error.message}`);
+  return next;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// 이미지(공개 JPEG 주소) + 본문으로 피드 게시물을 올린다. 게시된 글 id를 돌려준다.
+export async function publishInstagramImage(auth: InstagramAuthRow, imageUrl: string, caption: string): Promise<string> {
+  const uid = auth.ig_user_id;
+  if (!uid) throw new Error('인스타 계정 id가 없습니다.');
+  const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.access_token}` };
+  const container = await call(`${GRAPH}/${VERSION}/${uid}/media`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ image_url: imageUrl, caption }),
+  });
+  const creationId = String(container.id);
+
+  for (let i = 0; i < 8; i++) {
+    await sleep(5000);
+    const s = await call(`${GRAPH}/${VERSION}/${creationId}?fields=status_code`, { headers });
+    if (s.status_code === 'FINISHED') break;
+    if (s.status_code === 'ERROR' || s.status_code === 'EXPIRED') throw new Error(`인스타 이미지 준비 실패: ${s.status_code}`);
+  }
+
+  const pub = await call(`${GRAPH}/${VERSION}/${uid}/media_publish`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ creation_id: creationId }),
+  });
+  return String(pub.id);
+}
