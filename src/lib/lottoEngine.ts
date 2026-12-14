@@ -117,6 +117,8 @@ export function generateGamesFromHistory(
   const shortCount = new Map<number, number>();
   const bonusCount = new Map<number, number>();
   const recent15Set = new Set<number>();
+  // 번호별로 마지막으로 나온 뒤 몇 회차가 지났는지 (0 = 직전 회차에 나옴)
+  const lastSeenGap = new Map<number, number>();
 
   for (let i = 1; i <= 45; i++) {
     longCount.set(i, 0);
@@ -136,6 +138,7 @@ export function generateGamesFromHistory(
       if (idx < 15) {
         recent15Set.add(n);
       }
+      if (!lastSeenGap.has(n)) lastSeenGap.set(n, idx);
     });
     if (idx < 100 && row.bonus_no) {
       bonusCount.set(row.bonus_no, (bonusCount.get(row.bonus_no) || 0) + 1);
@@ -162,8 +165,12 @@ export function generateGamesFromHistory(
       score += (bonusCount.get(i) || 0) * 1.5;
     } else if (targetRank === 3) {
       score = Math.min(score, 40);
-    } else {
+    } else if (targetRank === 4) {
       score = Math.min(score, 32);
+    } else {
+      // 5등 스타일: 최근에 오래 안 나온 번호일수록 가중치 (최대 30회까지 반영)
+      const gap = Math.min(lastSeenGap.get(i) ?? 30, 30);
+      score = 6 + gap * 2.2;
     }
 
     workingWeight.set(i, Math.max(2, score));
@@ -217,6 +224,8 @@ export function generateGamesFromHistory(
           stats.sum <= 175 &&
           stats.sectionCount >= 3 &&
           stats.maxConsecutive <= 2;
+      } else if (targetRank === 5) {
+        pass = stats.maxConsecutive <= 2 && stats.sectionCount >= 3;
       } else {
         pass = stats.maxConsecutive <= 2 && stats.maxSameLastDigit <= 3;
       }
@@ -229,7 +238,7 @@ export function generateGamesFromHistory(
 
     usedSignatures.add(chosenSorted.join(','));
 
-    const decayFactor = targetRank >= 4 ? 0.45 : 0.72;
+    const decayFactor = targetRank === 4 ? 0.45 : 0.72;
     for (const num of chosenSorted) {
       if (fixed.includes(num)) continue;
       const cur = workingWeight.get(num) || 10;

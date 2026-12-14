@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { fetchAllDraws as loadAllDraws } from '../lib/supabaseData';
 import LottoChecker from '../components/LottoChecker';
 import WinningStoresFinder from '../components/WinningStoresFinder';
 import { useRouter } from 'next/navigation';
+import { computeHotStats } from '../lib/hotNumbers';
 import { TargetRank, DrawRecord, evaluateGame } from '../lib/lottoEngine';
 import {
   RANK_CONFIGS,
@@ -50,6 +51,11 @@ export default function Home() {
   const [confirmClear, setConfirmClear] = useState<boolean>(false);
 
   const currentConfig = RANK_CONFIGS[selectedRank];
+  // 최근 100회 당첨번호 6개 기준 번호별 출현 횟수 (직전 회차 공 아래 표시)
+  const recentCounts = useMemo(
+    () => new Map(computeHotStats(allDraws).all.map((h) => [h.num, h.count])),
+    [allDraws]
+  );
 
   useEffect(() => {
     async function fetchAllDraws() {
@@ -147,26 +153,40 @@ export default function Home() {
                 </div>
               </div>
 
-              <div className="flex items-center justify-center gap-1.5 sm:gap-2">
-                {latestDraw.numbers.map((num) => (
-                  <span
-                    key={num}
-                    className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-xs sm:text-sm font-extrabold shadow-md ${getBallColor(
-                      num
-                    )}`}
-                  >
-                    {num}
+              <div className="space-y-1">
+                <div className="flex items-start justify-center gap-1.5 sm:gap-2">
+                  {latestDraw.numbers.map((num) => (
+                    <span key={num} className="flex flex-col items-center gap-1">
+                      <span
+                        className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-xs sm:text-sm font-extrabold shadow-md ${getBallColor(
+                          num
+                        )}`}
+                      >
+                        {num}
+                      </span>
+                      <span className="text-[10px] font-semibold text-slate-300 leading-none">
+                        {recentCounts.get(num) ?? 0}번
+                      </span>
+                    </span>
+                  ))}
+                  <span className="text-slate-400 font-bold text-sm px-0.5 h-8 sm:h-9 flex items-center">+</span>
+                  <span className="flex flex-col items-center gap-1">
+                    <span
+                      title="보너스 번호"
+                      className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-xs sm:text-sm font-extrabold shadow-md ring-2 ring-amber-400/60 ${getBallColor(
+                        latestDraw.bonus_no
+                      )}`}
+                    >
+                      {latestDraw.bonus_no}
+                    </span>
+                    <span className="text-[10px] font-semibold text-slate-300 leading-none">
+                      {recentCounts.get(latestDraw.bonus_no) ?? 0}번
+                    </span>
                   </span>
-                ))}
-                <span className="text-slate-400 font-bold text-sm px-0.5">+</span>
-                <span
-                  title="보너스 번호"
-                  className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-xs sm:text-sm font-extrabold shadow-md ring-2 ring-amber-400/60 ${getBallColor(
-                    latestDraw.bonus_no
-                  )}`}
-                >
-                  {latestDraw.bonus_no}
-                </span>
+                </div>
+                <p className="text-[10px] text-slate-400 text-center">
+                  공 아래 숫자: 최근 100회 동안 당첨번호로 나온 횟수
+                </p>
               </div>
             </div>
           </section>
