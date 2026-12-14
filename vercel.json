@@ -1,9 +1,15 @@
 {
-  "regions": ["icn1"],
+  "regions": [
+    "icn1"
+  ],
   "crons": [
     {
       "path": "/api/cron/update-lotto",
       "schedule": "0 16 * * 6"
+    },
+    {
+      "path": "/api/cron/threads-post",
+      "schedule": "0 8 * * 5"
     }
   ]
 }
