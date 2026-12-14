@@ -1,0 +1,120 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Db = SupabaseClient<any, any, any>;
+
+// 공식 Threads API (https://developers.facebook.com/documentation/threads)
+const GRAPH = 'https://graph.threads.com';
+const VERSION = 'v1.0';
+const DAY = 24 * 60 * 60 * 1000;
+
+export interface ThreadsAuthRow {
+  access_token: string;
+  refreshed_at: string;
+  expires_at: string | null;
+  threads_user_id: string | null;
+  last_posted_draw: number | null;
+}
+
+async function call(url: string, init?: RequestInit) {
+  const res = await fetch(url, { ...init, cache: 'no-store' });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || json.error) {
+    const msg = json?.error?.message || `HTTP ${res.status}`;
+    throw new Error(`Threads API: ${msg}`);
+  }
+  return json;
+}
+
+// 저장된 토큰을 읽는다. 아직 없으면 Vercel 환경변수 THREADS_ACCESS_TOKEN으로 처음 저장한다.
+export async function loadAuth(supabase: Db): Promise<ThreadsAuthRow> {
+  const { data, error } = await supabase
+    .from('threads_auth')
+    .select('access_token, refreshed_at, expires_at, threads_user_id, last_posted_draw')
+    .eq('id', 1)
+    .maybeSingle();
+  if (error) throw new Error(`threads_auth 조회 실패: ${error.message}`);
+  if (data) return data as ThreadsAuthRow;
+
+  let token = process.env.THREADS_ACCESS_TOKEN;
+  if (!token) throw new Error('THREADS_ACCESS_TOKEN 환경변수가 없습니다.');
+
+  // 앱 시크릿이 있으면 단기 토큰을 60일짜리 장기 토큰으로 바꿔 본다 (이미 장기 토큰이면 실패해도 무시).
+  let expiresAt: string | null = null;
+  const secret = process.env.THREADS_APP_SECRET;
+  if (secret) {
+    try {
+      const q = new URLSearchParams({ grant_type: 'th_exchange_token', client_secret: secret, access_token: token });
+      const j = await call(`${GRAPH}/access_token?${q}`);
+      token = j.access_token as string;
+      expiresAt = new Date(Date.now() + Number(j.expires_in) * 1000).toISOString();
+    } catch {
+      // 이미 장기 토큰
+    }
+  }
+
+  const me = await call(`${GRAPH}/${VERSION}/me?${new URLSearchParams({ fields: 'id,username', access_token: token })}`);
+  const row = {
+    id: 1,
+    access_token: token,
+    refreshed_at: new Date().toISOString(),
+    expires_at: expiresAt,
+    threads_user_id: String(me.id),
+    last_posted_draw: null,
+  };
+  const { error: insErr } = await supabase.from('threads_auth').upsert(row);
+  if (insErr) throw new Error(`threads_auth 저장 실패: ${insErr.message}`);
+  return row;
+}
+
+// 장기 토큰은 60일 뒤 만료되므로 매주 갱신해 둔다 (발급 후 24시간이 지나야 갱신 가능).
+export async function refreshIfNeeded(supabase: Db, auth: ThreadsAuthRow): Promise<ThreadsAuthRow> {
+  if (Date.now() - new Date(auth.refreshed_at).getTime() < DAY) return auth;
+  const q = new URLSearchParams({ grant_type: 'th_refresh_token', access_token: auth.access_token });
+  const j = await call(`${GRAPH}/refresh_access_token?${q}`);
+  const next = {
+    ...auth,
+    access_token: j.access_token as string,
+    refreshed_at: new Date().toISOString(),
+    expires_at: new Date(Date.now() + Number(j.expires_in) * 1000).toISOString(),
+  };
+  const { error } = await supabase
+    .from('threads_auth')
+    .update({ access_token: next.access_token, refreshed_at: next.refreshed_at, expires_at: next.expires_at })
+    .eq('id', 1);
+  if (error) throw new Error(`토큰 갱신 저장 실패: ${error.message}`);
+  return next;
+}
+
+async function userId(auth: ThreadsAuthRow): Promise<string> {
+  if (auth.threads_user_id) return auth.threads_user_id;
+  const me = await call(`${GRAPH}/${VERSION}/me?${new URLSearchParams({ fields: 'id', access_token: auth.access_token })}`);
+  return String(me.id);
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// 글 상자(컨테이너)를 만들고, 준비되면 게시한다. 게시된 글 id를 돌려준다.
+export async function publishText(auth: ThreadsAuthRow, text: string, link: string): Promise<string> {
+  const uid = await userId(auth);
+  const body = new URLSearchParams({ media_type: 'TEXT', text, link_attachment: link, access_token: auth.access_token });
+  const container = await call(`${GRAPH}/${VERSION}/${uid}/threads`, { method: 'POST', body });
+  const creationId = String(container.id);
+
+  for (let i = 0; i < 10; i++) {
+    await sleep(3000);
+    const s = await call(
+      `${GRAPH}/${VERSION}/${creationId}?${new URLSearchParams({ fields: 'status,error_message', access_token: auth.access_token })}`
+    );
+    if (s.status === 'FINISHED') break;
+    if (s.status === 'ERROR' || s.status === 'EXPIRED') {
+      throw new Error(`Threads 글 준비 실패: ${s.error_message || s.status}`);
+    }
+  }
+
+  const pub = await call(`${GRAPH}/${VERSION}/${uid}/threads_publish`, {
+    method: 'POST',
+    body: new URLSearchParams({ creation_id: creationId, access_token: auth.access_token }),
+  });
+  return String(pub.id);
+}
