@@ -1,12 +1,19 @@
 import type { MetadataRoute } from 'next';
 import { SITE_URL } from '../lib/site';
 import { getAllDraws } from '../lib/drawsServer';
+import { GUIDES } from '../lib/guides';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const pages: MetadataRoute.Sitemap = [
     { url: SITE_URL, changeFrequency: 'weekly', priority: 1 },
     { url: `${SITE_URL}/hot-numbers`, changeFrequency: 'weekly', priority: 0.9 },
     { url: `${SITE_URL}/draw`, changeFrequency: 'weekly', priority: 0.9 },
+    { url: `${SITE_URL}/guide`, changeFrequency: 'monthly', priority: 0.7 },
+    ...GUIDES.map((g) => ({
+      url: `${SITE_URL}/guide/${g.slug}`,
+      changeFrequency: 'monthly' as const,
+      priority: 0.7,
+    })),
     { url: `${SITE_URL}/about`, changeFrequency: 'monthly', priority: 0.5 },
     { url: `${SITE_URL}/privacy`, changeFrequency: 'yearly', priority: 0.3 },
     { url: `${SITE_URL}/contact`, changeFrequency: 'yearly', priority: 0.3 },
