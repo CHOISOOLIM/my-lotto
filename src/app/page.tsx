@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { fetchAllDraws as loadAllDraws } from '../lib/supabaseData';
 import LottoChecker from '../components/LottoChecker';
 import WinningStoresFinder from '../components/WinningStoresFinder';
-import HotNumbers from '../components/HotNumbers';
 import {
   TargetRank,
   DrawRecord,
@@ -329,6 +328,22 @@ export default function Home() {
             </div>
           </section>
         )}
+
+        {/* 많이 나온 번호 페이지로 가는 대표 버튼 */}
+        <Link
+          href="/hot-numbers"
+          className="block bg-gradient-to-r from-orange-500 to-amber-400 hover:from-orange-400 hover:to-amber-300 text-slate-950 rounded-2xl px-5 py-4 shadow-lg shadow-orange-500/25 transition"
+        >
+          <span className="flex items-center justify-between gap-3">
+            <span>
+              <span className="block text-base sm:text-lg font-extrabold">🔥 최근 100회 많이 나온 번호 보기</span>
+              <span className="block text-xs font-semibold text-slate-900/80 mt-0.5">
+                TOP 15 확인하고, 그 번호로 추천 조합까지 받기
+              </span>
+            </span>
+            <span className="text-2xl font-extrabold shrink-0">›</span>
+          </span>
+        </Link>
 
         {/* 1. 목표 등수 선택 및 반자동 추출 */}
         <section className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-4 shadow-xl">
@@ -686,16 +701,13 @@ export default function Home() {
           </section>
         )}
 
-        {/* 2. 최근 100회 많이 나온 번호 TOP 10 */}
-        <HotNumbers draws={allDraws} />
-
-        {/* 3. 회차별 당첨 번호 조회 & QR / 내 번호 대조기 */}
+        {/* 2. 회차별 당첨 번호 조회 & QR / 내 번호 대조기 */}
         <LottoChecker />
 
-        {/* 4. 1·2등 당첨 판매점 조회 */}
+        {/* 3. 1·2등 당첨 판매점 조회 */}
         <WinningStoresFinder latestDrawNo={latestDraw?.draw_no} />
 
-        {/* 5. 하단 수익화 / 쿠팡 파트너스 개발자 후원 슬롯 */}
+        {/* 4. 하단 수익화 / 쿠팡 파트너스 개발자 후원 슬롯 */}
         <section className="bg-slate-900/90 border border-amber-500/30 rounded-2xl p-5 space-y-3 shadow-lg">
           <div className="space-y-1">
             <div className="flex items-center justify-between">
