@@ -5,82 +5,16 @@ import Link from 'next/link';
 import { fetchAllDraws as loadAllDraws } from '../lib/supabaseData';
 import LottoChecker from '../components/LottoChecker';
 import WinningStoresFinder from '../components/WinningStoresFinder';
+import { useRouter } from 'next/navigation';
+import { TargetRank, DrawRecord, evaluateGame } from '../lib/lottoEngine';
 import {
-  TargetRank,
-  DrawRecord,
-  GeneratedGame,
-  MonopolyGrade,
-  generateGamesFromHistory,
-  evaluateGame,
-} from '../lib/lottoEngine';
-import {
-  buildGamesShareText,
-  shareOrCopyText,
-  downloadTicketImage,
-} from '../lib/shareUtils';
+  RANK_CONFIGS,
+  SavedTicket,
+  getBallColor,
+  loadSavedTickets,
+  storeSavedTickets,
+} from '../lib/rankConfigs';
 
-
-const STORAGE_KEY = 'my_lotto_saved_tickets_v3';
-
-interface SavedTicket {
-  id: string;
-  targetDrawNo: number;
-  numbers: number[];
-  rankLabel: string;
-  monopolyGrade: MonopolyGrade;
-}
-
-interface RankConfig {
-  rank: TargetRank;
-  title: string;
-  badge: string;
-  subtitle: string;
-  detail: string;
-  filterNote: string;
-}
-
-const RANK_CONFIGS: Record<TargetRank, RankConfig> = {
-  1: {
-    rank: 1,
-    title: '1등',
-    badge: '고배당 · 독식 최적화',
-    subtitle: '1등 독식 배당 공략 (v3 엔진)',
-    detail: '역대 전체 장기 통계(60%) + 최근 20회 추세(40%) 결합 및 생일 외 고번호(32~45) 배당 방어',
-    filterNote: '필터: 합계 115~165 · 홀짝 2:4~4:2 · 4구간 분산 · 고번호 2개+ · 3연번 제외',
-  },
-  2: {
-    rank: 2,
-    title: '2등',
-    badge: '고배당 · 보너스 적중',
-    subtitle: '2등 보너스볼 정밀 공략 (v3)',
-    detail: '최근 100회차 보너스볼 출현 빈도 상위권 + 장단기 주력 번호 교차 배합',
-    filterNote: '필터: 합계 105~175 · 3구간 이상 분산 · 3연번 제외',
-  },
-  3: {
-    rank: 3,
-    title: '3등',
-    badge: '중위험 · 실속 당첨',
-    subtitle: '3등 5개 적중 밸런스 (v3)',
-    detail: '장단기 빈출 번호군 안정 반영 + 게임 간 중복 감쇠 알고리즘',
-    filterNote: '필터: 3구간 이상 분산 · 동일 번호 과다 중복 억제',
-  },
-  4: {
-    rank: 4,
-    title: '4등',
-    badge: '안정형 · 5만원 목표',
-    subtitle: '4등 고정 당첨 커버리지 (v3)',
-    detail: '게임 간 중복 감쇠(45%) 엔진으로 다수 게임 구매 시 번호대 넓게 포진',
-    filterNote: '필터: 게임 간 번호 겹침 최소화 커버리지 알고리즘 적용',
-  },
-  5: {
-    rank: 5,
-    title: '5등',
-    badge: '저위험 · 본전 회수형',
-    subtitle: '5등 3개 적중 최다 커버리지 (v3 엔진)',
-    detail: '뽑힌 번호의 다음 게임 가중치를 즉시 감쇠해 5~10게임 전체 커버리지 극대화',
-    filterNote: '필터: 특정 번호 중복 쏠림 차단 · 전 번호대 고른 분산 추출',
-  },
-};
 
 const AFFILIATE_ITEMS = [
   {
@@ -99,28 +33,10 @@ const AFFILIATE_ITEMS = [
   },
 ];
 
-function getBallColor(num: number): string {
-  if (num <= 10) return 'bg-amber-400 text-slate-950';
-  if (num <= 20) return 'bg-sky-400 text-slate-950';
-  if (num <= 30) return 'bg-rose-400 text-white';
-  if (num <= 40) return 'bg-slate-400 text-slate-950';
-  return 'bg-emerald-400 text-slate-950';
-}
-
-function getGradeBadgeStyle(grade: MonopolyGrade): string {
-  if (grade === 'S') return 'bg-amber-400/20 text-amber-300 border-amber-400/40';
-  if (grade === 'A') return 'bg-sky-400/20 text-sky-300 border-sky-400/40';
-  return 'bg-slate-800 text-slate-400 border-slate-700';
-}
-
 export default function Home() {
+  const router = useRouter();
   const [selectedRank, setSelectedRank] = useState<TargetRank>(1);
   const [gameCount, setGameCount] = useState<number>(5);
-  const [generatedGames, setGeneratedGames] = useState<GeneratedGame[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(false);
-  const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
-  const [shareFeedback, setShareFeedback] = useState<string>('');
-  const [showMonopolyGuide, setShowMonopolyGuide] = useState<boolean>(false);
 
   const [allDraws, setAllDraws] = useState<DrawRecord[]>([]);
   const [latestDraw, setLatestDraw] = useState<DrawRecord | null>(null);
@@ -140,7 +56,7 @@ export default function Home() {
       try {
         records = await loadAllDraws();
       } catch {
-        // 불러오기 실패 시 버튼을 누를 때 다시 시도
+        // 불러오기 실패 시 직전 회차 박스만 숨김
       }
 
       if (records.length > 0) {
@@ -150,23 +66,12 @@ export default function Home() {
     }
     fetchAllDraws();
 
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        setSavedTickets(JSON.parse(raw));
-      }
-    } catch {
-      // ignore storage error
-    }
+    setSavedTickets(loadSavedTickets());
   }, []);
 
   function persistTickets(next: SavedTicket[]) {
     setSavedTickets(next);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // ignore storage error
-    }
+    storeSavedTickets(next);
   }
 
   function toggleCustomNumber(num: number) {
@@ -187,79 +92,16 @@ export default function Home() {
     }
   }
 
-  async function handleGenerate() {
-    setIsLoading(true);
-    setCopiedIdx(null);
-    setShareFeedback('');
-
-    try {
-      let history = allDraws;
-      if (history.length === 0) {
-        history = await loadAllDraws();
-        setAllDraws(history);
-        if (history[0]) setLatestDraw(history[0]);
-      }
-
-      const games = generateGamesFromHistory(history, selectedRank, gameCount, {
-        fixedNumbers,
-        excludedNumbers,
-      });
-      setGeneratedGames(games);
-    } finally {
-      setIsLoading(false);
-    }
-  }
-
-  function handleCopyGame(nums: number[], idx: number) {
-    navigator.clipboard.writeText(nums.join(', '));
-    setCopiedIdx(idx);
-    setTimeout(() => setCopiedIdx(null), 1500);
-  }
-
-  function handleSaveGame(game: GeneratedGame) {
-    const nextDrawNo = latestDraw ? latestDraw.draw_no + 1 : 1;
-    const newTicket: SavedTicket = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      targetDrawNo: nextDrawNo,
-      numbers: game.numbers,
-      rankLabel: `${selectedRank}등 전략`,
-      monopolyGrade: game.monopolyGrade,
-    };
-    persistTickets([newTicket, ...savedTickets].slice(0, 30));
-  }
-
-  function handleSaveAll() {
-    if (generatedGames.length === 0) return;
-    const nextDrawNo = latestDraw ? latestDraw.draw_no + 1 : 1;
-    const newItems: SavedTicket[] = generatedGames.map((g, idx) => ({
-      id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
-      targetDrawNo: nextDrawNo,
-      numbers: g.numbers,
-      rankLabel: `${selectedRank}등 전략`,
-      monopolyGrade: g.monopolyGrade,
-    }));
-    persistTickets([...newItems, ...savedTickets].slice(0, 30));
+  // 결과는 별도 페이지(/picks)에서 보여준다 — 첫 화면을 깔끔하게 유지
+  function handleGenerate() {
+    const q = new URLSearchParams({ rank: String(selectedRank), games: String(gameCount) });
+    if (fixedNumbers.length > 0) q.set('fixed', fixedNumbers.join(','));
+    if (excludedNumbers.length > 0) q.set('ex', excludedNumbers.join(','));
+    router.push(`/picks?${q.toString()}`);
   }
 
   function handleDeleteTicket(id: string) {
     persistTickets(savedTickets.filter((t) => t.id !== id));
-  }
-
-  async function handleShareGenerated() {
-    if (generatedGames.length === 0) return;
-    const nextDrawNo = latestDraw ? latestDraw.draw_no + 1 : undefined;
-    const text = buildGamesShareText(generatedGames, selectedRank, nextDrawNo);
-    const result = await shareOrCopyText('AI 로또 v3 추천 조합', text);
-    if (result === 'copied') {
-      setShareFeedback('공유 문구가 복사되었습니다! 카톡·카페에 붙여넣기 하세요.');
-      setTimeout(() => setShareFeedback(''), 2500);
-    }
-  }
-
-  function handleDownloadCard() {
-    if (generatedGames.length === 0) return;
-    const nextDrawNo = latestDraw ? latestDraw.draw_no + 1 : undefined;
-    downloadTicketImage(generatedGames, selectedRank, nextDrawNo);
   }
 
   return (
@@ -268,14 +110,14 @@ export default function Home() {
         <header className="text-center space-y-2.5">
           <div className="inline-block px-3.5 py-1 rounded-full bg-indigo-950/90 border border-indigo-500/30 text-indigo-300 text-xs font-semibold">
             {latestDraw
-              ? `역대 1~${latestDraw.draw_no}회차 전체 데이터 실시간 분석 v3`
-              : '역대 당첨 데이터 실시간 분석 v3'}
+              ? `역대 1~${latestDraw.draw_no}회차 당첨번호 통계`
+              : '역대 당첨번호 통계'}
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-amber-400">
-            목표 등수 선택형 AI 로또 분석기
+            목표 등수 선택형 로또 통계 분석기
           </h1>
           <p className="text-xs sm:text-sm text-slate-400">
-            장단기 통계와 독식 배당 지수(Anti-Crowd)로 기대 수익을 최적화하는 데이터 조합 엔진입니다.
+            역대 당첨번호 통계로 번호 조합을 재미있게 만들어 보는 무료 도구입니다.
           </p>
         </header>
 
@@ -371,13 +213,37 @@ export default function Home() {
             ))}
           </div>
 
+          <p className="text-xs font-semibold text-indigo-300">{currentConfig.subtitle}</p>
+
+          <div className="flex gap-2">
+            <select
+              value={gameCount}
+              onChange={(e) => setGameCount(Number(e.target.value))}
+              aria-label="게임 수"
+              className="bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-3 text-sm text-white font-medium focus:outline-none focus:border-indigo-500"
+            >
+              <option value={1}>1게임</option>
+              <option value={3}>3게임</option>
+              <option value={5}>5게임</option>
+              <option value={10}>10게임</option>
+            </select>
+
+            <button
+              type="button"
+              onClick={handleGenerate}
+              className="flex-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm sm:text-base py-3 px-4 rounded-xl shadow-lg shadow-amber-500/25 transition-all"
+            >
+              {`${selectedRank}등 스타일로 ${gameCount}게임 만들기 ›`}
+            </button>
+          </div>
+
           <div className="bg-slate-950/80 border border-slate-800/90 rounded-xl p-4 space-y-1.5">
-            <div className="text-sm font-bold text-indigo-300">
-              {currentConfig.subtitle}
-            </div>
             <p className="text-xs text-slate-300">{currentConfig.detail}</p>
             <p className="text-[11px] text-slate-500 pt-0.5">
               {currentConfig.filterNote}
+            </p>
+            <p className="text-[11px] text-slate-400 pt-0.5">
+              ※ 어떤 스타일을 골라도 당첨 확률은 같아요. 번호를 고르는 방식만 달라집니다.
             </p>
           </div>
 
@@ -467,145 +333,6 @@ export default function Home() {
             )}
           </div>
 
-          <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
-            <select
-              value={gameCount}
-              onChange={(e) => setGameCount(Number(e.target.value))}
-              className="bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-3 text-xs sm:text-sm text-white font-medium focus:outline-none focus:border-indigo-500"
-            >
-              <option value={1}>1게임 (1,000원)</option>
-              <option value={3}>3게임 (3,000원)</option>
-              <option value={5}>5게임 (5,000원 · 1장)</option>
-              <option value={10}>10게임 (10,000원 · 2장)</option>
-            </select>
-
-            <button
-              type="button"
-              onClick={handleGenerate}
-              disabled={isLoading}
-              className="flex-1 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-extrabold text-sm py-3 px-5 rounded-xl shadow-lg shadow-amber-500/25 transition-all"
-            >
-              {isLoading
-                ? '역대 전체 데이터 분석 중...'
-                : `${selectedRank}등 맞춤 번호 ${gameCount}게임 추출하기`}
-            </button>
-          </div>
-
-          {generatedGames.length > 0 && (
-            <div className="space-y-2 pt-3 border-t border-slate-800">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
-                <button
-                  type="button"
-                  onClick={() => setShowMonopolyGuide(!showMonopolyGuide)}
-                  className="inline-flex items-center gap-1 text-[11px] text-amber-300/90 hover:text-amber-300 underline underline-offset-2 font-medium transition"
-                >
-                  <span>💡 독식 등급(S/A/B)이란?</span>
-                  <span className="text-[10px]">{showMonopolyGuide ? '▲' : '▼'}</span>
-                </button>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={handleShareGenerated}
-                    className="text-[11px] px-2.5 py-1.5 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/40 text-amber-300 font-bold transition"
-                  >
-                    📤 카톡·친구 공유
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleDownloadCard}
-                    className="hidden md:inline-flex items-center text-[11px] px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-bold transition"
-                  >
-                    🖼️ 이미지 저장
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSaveAll}
-                    className="hidden md:inline-flex items-center text-[11px] px-2.5 py-1.5 rounded-lg bg-indigo-600/30 hover:bg-indigo-600/50 border border-indigo-500/40 text-indigo-200 font-bold transition"
-                  >
-                    📌 전체 보관함
-                  </button>
-                </div>
-              </div>
-
-              {showMonopolyGuide && (
-                <div className="bg-slate-950/90 border border-amber-400/30 rounded-xl p-3.5 text-xs text-slate-300 space-y-2 leading-relaxed">
-                  <p>
-                    같은 1등이라도 생일(1~31번)이나 인기 패턴 번호가 나오면 당첨자가 몰려 실수령액이 반토막 납니다.{' '}
-                    <strong className="text-amber-300">독식 등급</strong>은 대중이 몰리는 번호 패턴을 얼마나 잘 피했는지 분석한 배당 방어 지수입니다.
-                  </p>
-                  <ul className="space-y-1 text-[11px] text-slate-400">
-                    <li>
-                      <strong className="text-amber-300">• S등급 (최상위 독식형):</strong> 1~31번 편중 및 인기 패턴을 배제해 1등 당첨 시 고액 단독·소수 당첨 확률 극대화
-                    </li>
-                    <li>
-                      <strong className="text-sky-300">• A등급 (우수 분산형):</strong> 대중적 패턴을 피한 균형 조합으로 평균 이상의 안정적 당첨금 방어
-                    </li>
-                    <li>
-                      <strong className="text-slate-300">• B등급 (일반 배당형):</strong> 저번호(1~31) 비중이 높아 당첨 시 다수 분할 리스크가 존재하는 조합
-                    </li>
-                  </ul>
-                </div>
-              )}
-
-              {shareFeedback && (
-                <div className="text-[11px] text-amber-300 bg-amber-950/40 border border-amber-500/30 rounded-lg px-3 py-1.5 text-center">
-                  {shareFeedback}
-                </div>
-              )}
-
-              {generatedGames.map((game, idx) => (
-                <div
-                  key={idx}
-                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-xs font-bold text-slate-500 w-4">
-                      {String.fromCharCode(65 + (idx % 26))}
-                    </span>
-                    <div className="flex gap-1.5">
-                      {game.numbers.map((num) => (
-                        <span
-                          key={num}
-                          className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-xs font-extrabold shadow ${getBallColor(
-                            num
-                          )}`}
-                        >
-                          {num}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between sm:justify-end gap-1.5 pl-6 sm:pl-0">
-                    <span
-                      className={`text-[10px] px-1.5 py-0.5 rounded border font-bold ${getGradeBadgeStyle(
-                        game.monopolyGrade
-                      )}`}
-                    >
-                      독식 {game.monopolyGrade}
-                    </span>
-                    <span className="text-[10px] text-slate-400">
-                      합{game.sum} · {game.oddCount}:{6 - game.oddCount} · {game.sectionCount}구간
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleSaveGame(game)}
-                      className="text-[11px] px-2 py-1 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/40 text-indigo-300 font-medium transition"
-                    >
-                      저장
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleCopyGame(game.numbers, idx)}
-                      className="text-[11px] px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium transition"
-                    >
-                      {copiedIdx === idx ? '복사됨' : '복사'}
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
         </section>
 
         {/* 내 번호 보관함 (자동 채점) */}

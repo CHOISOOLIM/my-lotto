@@ -74,7 +74,7 @@ export default function HotComboPicker({ pool }: { pool: HotNumber[] }) {
       </button>
 
       <Link href="/" className="block text-center text-xs text-indigo-300 hover:underline">
-        목표 등수(1~5등)에 맞춘 AI 조합도 받아보기 →
+        목표 등수(1~5등) 스타일 조합도 만들어 보기 →
       </Link>
     </section>
   );

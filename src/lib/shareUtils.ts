@@ -8,8 +8,8 @@ export function buildGamesShareText(
   nextDrawNo?: number
 ): string {
   const header = nextDrawNo
-    ? `🎯 제 ${nextDrawNo}회 AI 로또 v3 (${targetRank}등 전략)`
-    : `🎯 AI 로또 v3 (${targetRank}등 전략)`;
+    ? `🎯 제 ${nextDrawNo}회 로또 번호 조합 (${targetRank}등 스타일)`
+    : `🎯 로또 번호 조합 (${targetRank}등 스타일)`;
 
   const lines = games.map((g, idx) => {
     const label = String.fromCharCode(65 + (idx % 26));
@@ -22,7 +22,7 @@ export function buildGamesShareText(
     '━━━━━━━━━━━━━━━━━━',
     ...lines,
     '━━━━━━━━━━━━━━━━━━',
-    '💡 당첨금 독식 지수(S/A/B) 분석 무료 체험:',
+    '💡 재미로 만든 조합이에요. 나도 만들어 보기:',
     `${SITE_URL}/?utm_source=share&utm_medium=ticket`,
   ].join('\n');
 }
@@ -72,7 +72,7 @@ function showMobileImageModal(dataUrl: string) {
 
   const img = document.createElement('img');
   img.src = dataUrl;
-  img.alt = 'AI 로또 추천 조합 이미지';
+  img.alt = '로또 번호 조합 이미지';
   img.style.cssText =
     'max-width:92vw;max-height:72vh;border-radius:12px;border:1px solid #334155;box-shadow:0 10px 30px rgba(0,0,0,0.6);';
 
@@ -118,14 +118,14 @@ export function downloadTicketImage(
   ctx.font = 'bold 28px sans-serif';
   ctx.textAlign = 'center';
   const title = nextDrawNo
-    ? `제 ${nextDrawNo}회 AI 로또 v3 추천 조합`
-    : 'AI 로또 v3 추천 조합';
+    ? `제 ${nextDrawNo}회 로또 번호 조합`
+    : '로또 번호 조합';
   ctx.fillText(title, width / 2, 74);
 
   ctx.fillStyle = '#a5b4fc';
   ctx.font = '600 16px sans-serif';
   ctx.fillText(
-    `${targetRank}등 공략 전략 · 장단기 통계 & 독식 배당 지수 분석`,
+    `${targetRank}등 스타일 · 역대 통계 & 독식 지수`,
     width / 2,
     106
   );
@@ -186,7 +186,7 @@ export function downloadTicketImage(
   ctx.font = '600 15px sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText(
-    '무료 AI 로또 분석 & 당첨금 독식 지수 확인 👉 my-lotto-iota.vercel.app',
+    '재미로 보는 무료 로또 통계 👉 my-lotto-iota.vercel.app',
     width / 2,
     footerY
   );
