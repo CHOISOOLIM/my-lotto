@@ -23,7 +23,7 @@ function iGa(n: number): string {
 }
 
 // 매주 금요일에 올릴 글. 지난 결과 정리 + 통계 요약만 담고, 예측·당첨 약속 표현은 쓰지 않는다.
-export function buildThreadsPost(draws: DrawRecord[]): ThreadsPost {
+export function buildThreadsPost(draws: DrawRecord[], platform: 'threads' | 'instagram' = 'threads'): ThreadsPost {
   const sorted = [...draws].sort((a, b) => b.draw_no - a.draw_no);
   const latest = sorted[0];
   const next = latest.draw_no + 1;
@@ -92,12 +92,18 @@ export function buildThreadsPost(draws: DrawRecord[]): ThreadsPost {
   );
 
   const tag = pick(['#로또', '#로또번호', '#로또통계'], seed, 6);
+  const isInsta = platform === 'instagram';
+  // 인스타 본문 링크는 눌리지 않으므로 프로필 링크로 안내하고, 해시태그는 여러 개 쓴다.
+  const finalLink = isInsta
+    ? pick(['번호별 출현 횟수 전체는 프로필 링크에서 볼 수 있어요.', '100회 전체 통계는 프로필 링크에 있어요.'], seed, 5)
+    : linkLine;
+  const finalTag = isInsta ? `#로또 #로또번호 #로또통계 #로또${next}회 #로또당첨번호` : tag;
 
   // 매주 '오늘의 한 줄'을 해설 문장 또는 TOP 5 겹침 이야기 중에서 고른다.
   const extra = seed % 2 === 0 && story ? story : overlapLine;
 
   const build = (withExtra: boolean) =>
-    [opener, '', lastLine, '', hotLine, ...(withExtra ? ['', extra] : []), '', closer, linkLine, tag].join('\n');
+    [opener, '', lastLine, '', hotLine, ...(withExtra ? ['', extra] : []), '', closer, finalLink, finalTag].join('\n');
 
   const full = build(true);
   const text = full.length <= MAX_LEN ? full : build(false);
