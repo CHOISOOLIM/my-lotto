@@ -1,0 +1,124 @@
+import { NextResponse } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
+import { fetchAllDraws } from './supabaseData';
+import { SITE_URL } from './site';
+import { buildResultPost, buildStatsPost, isFreshDraw, type Platform, type SocialKind } from './socialPosts';
+import { loadAuth, publishText, refreshIfNeeded } from './threadsApi';
+import { loadInstagramAuth, publishInstagramImage, refreshInstagramIfNeeded } from './instagramApi';
+
+// 일요일(당첨번호)·수요일(재미 통계) 글을 스레드와 인스타에 함께 올린다.
+// ?dry=1 : 올리지 않고 미리 보기 / ?force=1 : 이미 올렸어도 다시 / ?only=threads|instagram
+// 중복 게시는 social_posts 표(플랫폼·종류·회차)로 막는다.
+
+const LABEL: Record<SocialKind, string> = { result: '일요일 당첨번호', stats: '수요일 통계' };
+
+export async function notifyTelegram(text: string) {
+  const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
+  const chatId = process.env.TELEGRAM_CHAT_ID?.trim();
+  if (!token || !chatId) return;
+  try {
+    await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: chatId, text }),
+    });
+  } catch {
+    // 알림 실패는 무시
+  }
+}
+
+export async function runSocialPost(request: Request, kind: SocialKind) {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  const params = new URL(request.url).searchParams;
+  const dry = params.get('dry') === '1';
+  const force = params.get('force') === '1';
+  const only = params.get('only');
+  const platforms: Platform[] = only === 'threads' || only === 'instagram' ? [only] : ['threads', 'instagram'];
+
+  const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
+    auth: { persistSession: false },
+  });
+  const build = kind === 'result' ? buildResultPost : buildStatsPost;
+
+  let draws;
+  try {
+    draws = await fetchAllDraws();
+    if (draws.length === 0) throw new Error('당첨번호 데이터가 없습니다.');
+    if (kind === 'result' && !isFreshDraw(draws[0]) && !force) {
+      throw new Error(`이번 주 당첨번호가 아직 저장되지 않았어요 (마지막 ${draws[0].draw_no}회). 번호 자동 업데이트를 확인해 주세요.`);
+    }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : '데이터 오류';
+    if (!dry) await notifyTelegram(`[로또 사이트] ${LABEL[kind]} 자동 게시 실패: ${message}`);
+    return NextResponse.json({ ok: false, error: message }, { status: 500 });
+  }
+
+  if (dry) {
+    return NextResponse.json({
+      ok: true,
+      dry: true,
+      posts: platforms.map((p) => {
+        const post = build(draws, p);
+        return { platform: p, length: post.text.length, imageUrl: `${SITE_URL}${post.imagePath}`, ...post };
+      }),
+    });
+  }
+
+  const results: Record<string, unknown> = {};
+  const errors: string[] = [];
+  for (const platform of platforms) {
+    const post = build(draws, platform);
+    try {
+      if (!force) {
+        const { data } = await supabase
+          .from('social_posts')
+          .select('post_id')
+          .eq('platform', platform)
+          .eq('kind', kind)
+          .eq('ref', post.ref)
+          .maybeSingle();
+        if (data) {
+          results[platform] = `skipped: ${post.ref}회 글은 이미 올렸어요.`;
+          continue;
+        }
+      }
+
+      let postId: string;
+      if (platform === 'threads') {
+        let auth = await loadAuth(supabase);
+        try {
+          auth = await refreshIfNeeded(supabase, auth);
+        } catch {
+          // 갱신 실패해도 기존 토큰으로 계속
+        }
+        postId = await publishText(auth, post.text, post.link);
+      } else {
+        let auth = await loadInstagramAuth(supabase);
+        try {
+          auth = await refreshInstagramIfNeeded(supabase, auth);
+        } catch {
+          // 갱신 실패해도 기존 토큰으로 계속
+        }
+        postId = await publishInstagramImage(auth, `${SITE_URL}${post.imagePath}`, post.text);
+      }
+
+      await supabase
+        .from('social_posts')
+        .upsert({ platform, kind, ref: post.ref, post_id: postId, posted_at: new Date().toISOString() });
+      results[platform] = postId;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '게시 오류';
+      errors.push(`${platform}: ${message}`);
+      results[platform] = `error: ${message}`;
+    }
+  }
+
+  if (errors.length > 0) {
+    await notifyTelegram(`[로또 사이트] ${LABEL[kind]} 자동 게시 실패\n${errors.join('\n')}`);
+    return NextResponse.json({ ok: false, results }, { status: 500 });
+  }
+  return NextResponse.json({ ok: true, results });
+}

@@ -102,10 +102,34 @@ export function buildThreadsPost(draws: DrawRecord[], platform: 'threads' | 'ins
   // 매주 '오늘의 한 줄'을 해설 문장 또는 TOP 5 겹침 이야기 중에서 고른다.
   const extra = seed % 2 === 0 && story ? story : overlapLine;
 
-  const build = (withExtra: boolean) =>
-    [opener, '', lastLine, '', hotLine, ...(withExtra ? ['', extra] : []), '', closer, finalLink, finalTag].join('\n');
+  // 댓글이 달리면 더 많이 노출되므로 가볍게 질문을 하나 던진다.
+  const question = pick(
+    [
+      '이번 주 고른 번호 하나만 댓글로 남겨 주세요 🙂',
+      '여러분은 TOP 5에서 고르시나요, 반대로 가시나요? 댓글로 알려 주세요!',
+      '이번 주는 어떤 번호로 가실 건가요? 댓글로 하나만 찍어 주세요.',
+    ],
+    seed,
+    7
+  );
 
-  const full = build(true);
-  const text = full.length <= MAX_LEN ? full : build(false);
+  const build = (withExtra: boolean, withQuestion: boolean) =>
+    [
+      opener,
+      '',
+      lastLine,
+      '',
+      hotLine,
+      ...(withExtra ? ['', extra] : []),
+      ...(withQuestion ? ['', question] : []),
+      '',
+      closer,
+      finalLink,
+      finalTag,
+    ].join('\n');
+
+  const text =
+    [build(true, true), build(false, true), build(false, false)].find((t) => t.length <= MAX_LEN) ??
+    build(false, false);
   return { text, link, nextDrawNo: next };
 }
