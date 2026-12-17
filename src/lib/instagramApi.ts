@@ -2,8 +2,17 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 // 공식 Instagram API (Instagram 로그인 방식)
 // https://developers.facebook.com/documentation/instagram-platform/content-publishing
+// 토큰 종류에 따라 주소가 다르다.
+//  - IG로 시작: Instagram 로그인 토큰 -> graph.instagram.com (60일, 매주 갱신)
+//  - EAA로 시작: 통합 로그인/시스템 사용자 토큰 -> graph.facebook.com (만료 없음, 갱신 불필요)
 const GRAPH = 'https://graph.instagram.com';
+const FB_GRAPH = 'https://graph.facebook.com';
 const VERSION = 'v26.0';
+// @mylotto_kr 인스타 계정 id (앱 대시보드에 표시된 값). 환경변수로 바꿀 수 있다.
+const DEFAULT_IG_USER_ID = '17841480779216583';
+
+const isFbToken = (token: string) => token.startsWith('EAA');
+const hostFor = (token: string) => (isFbToken(token) ? FB_GRAPH : GRAPH);
 const DAY = 24 * 60 * 60 * 1000;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -40,13 +49,17 @@ export async function loadInstagramAuth(supabase: Db): Promise<InstagramAuthRow>
 
   const token = process.env.INSTAGRAM_ACCESS_TOKEN;
   if (!token) throw new Error('INSTAGRAM_ACCESS_TOKEN 환경변수가 없습니다.');
-  const me = await call(`${GRAPH}/${VERSION}/me?${new URLSearchParams({ fields: 'user_id,username', access_token: token })}`);
+  let igUserId = process.env.INSTAGRAM_USER_ID || DEFAULT_IG_USER_ID;
+  if (!isFbToken(token)) {
+    const me = await call(`${GRAPH}/${VERSION}/me?${new URLSearchParams({ fields: 'user_id,username', access_token: token })}`);
+    igUserId = String(me.user_id);
+  }
   const row = {
     id: 1,
     access_token: token,
     refreshed_at: new Date().toISOString(),
     expires_at: null,
-    ig_user_id: String(me.user_id),
+    ig_user_id: igUserId,
     last_posted_draw: null,
   };
   const { error: insErr } = await supabase.from('instagram_auth').upsert(row);
@@ -56,6 +69,7 @@ export async function loadInstagramAuth(supabase: Db): Promise<InstagramAuthRow>
 
 // 60일 만료를 막기 위해 매주 갱신 (발급 후 24시간이 지나야 갱신 가능)
 export async function refreshInstagramIfNeeded(supabase: Db, auth: InstagramAuthRow): Promise<InstagramAuthRow> {
+  if (isFbToken(auth.access_token)) return auth; // 시스템 사용자 토큰은 만료되지 않음
   if (Date.now() - new Date(auth.refreshed_at).getTime() < DAY) return auth;
   const q = new URLSearchParams({ grant_type: 'ig_refresh_token', access_token: auth.access_token });
   const j = await call(`${GRAPH}/refresh_access_token?${q}`);
@@ -79,8 +93,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export async function publishInstagramImage(auth: InstagramAuthRow, imageUrl: string, caption: string): Promise<string> {
   const uid = auth.ig_user_id;
   if (!uid) throw new Error('인스타 계정 id가 없습니다.');
+  const host = hostFor(auth.access_token);
   const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.access_token}` };
-  const container = await call(`${GRAPH}/${VERSION}/${uid}/media`, {
+  const container = await call(`${host}/${VERSION}/${uid}/media`, {
     method: 'POST',
     headers,
     body: JSON.stringify({ image_url: imageUrl, caption }),
@@ -89,12 +104,12 @@ export async function publishInstagramImage(auth: InstagramAuthRow, imageUrl: st
 
   for (let i = 0; i < 8; i++) {
     await sleep(5000);
-    const s = await call(`${GRAPH}/${VERSION}/${creationId}?fields=status_code`, { headers });
+    const s = await call(`${host}/${VERSION}/${creationId}?fields=status_code`, { headers });
     if (s.status_code === 'FINISHED') break;
     if (s.status_code === 'ERROR' || s.status_code === 'EXPIRED') throw new Error(`인스타 이미지 준비 실패: ${s.status_code}`);
   }
 
-  const pub = await call(`${GRAPH}/${VERSION}/${uid}/media_publish`, {
+  const pub = await call(`${host}/${VERSION}/${uid}/media_publish`, {
     method: 'POST',
     headers,
     body: JSON.stringify({ creation_id: creationId }),
