@@ -74,6 +74,7 @@ export async function GET(request: Request) {
       auth = await refreshIfNeeded(supabase, auth);
     } catch (e) {
       refreshNote = e instanceof Error ? e.message : 'refresh failed';
+      console.warn('[threads-post] 토큰 갱신 실패:', refreshNote);
     }
 
     const postId = await publishText(auth, post.text, post.link);
@@ -85,6 +86,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ ok: true, postId, nextDrawNo: post.nextDrawNo, refresh: refreshNote });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Threads 게시 중 오류';
+    console.error('[threads-post] 실패:', message);
     if (!dry) await notifyTelegram(`[로또 사이트] Threads 자동 게시 실패: ${message}`);
     return NextResponse.json({ ok: false, error: message }, { status: 500 });
   }

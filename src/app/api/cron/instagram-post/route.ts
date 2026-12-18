@@ -65,6 +65,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ ok: true, postId, nextDrawNo: post.nextDrawNo, refresh: refreshNote });
   } catch (err) {
     const message = err instanceof Error ? err.message : '인스타 게시 중 오류';
+    console.error('[instagram-post] 실패:', message);
     await notifyTelegram(`[로또 사이트] 인스타 자동 게시 실패: ${message}`);
     return NextResponse.json({ ok: false, error: message }, { status: 500 });
   }

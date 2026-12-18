@@ -52,6 +52,7 @@ export async function runSocialPost(request: Request, kind: SocialKind) {
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : '데이터 오류';
+    console.error(`[${kind}-post] 실패:`, message);
     if (!dry) await notifyTelegram(`[로또 사이트] ${LABEL[kind]} 자동 게시 실패: ${message}`);
     return NextResponse.json({ ok: false, error: message }, { status: 500 });
   }
@@ -117,6 +118,7 @@ export async function runSocialPost(request: Request, kind: SocialKind) {
   }
 
   if (errors.length > 0) {
+    console.error(`[${kind}-post] 실패:`, errors.join(' | '));
     await notifyTelegram(`[로또 사이트] ${LABEL[kind]} 자동 게시 실패\n${errors.join('\n')}`);
     return NextResponse.json({ ok: false, results }, { status: 500 });
   }
