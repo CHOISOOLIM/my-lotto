@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import type { DrawRecord } from '@/lib/lottoEngine';
 import { buildThreadsPost } from '@/lib/threadsPost';
-import { loadAuth, publishText, refreshIfNeeded } from '@/lib/threadsApi';
+import { loadAuth, publishText, refreshIfNeeded, withTokenFallback } from '@/lib/threadsApi';
 
 // 매주 금요일 17시(KST)쯤 Vercel 크론이 호출 → Threads에 이번 주 글을 올린다.
 // ?dry=1 : 올리지 않고 글 내용만 미리 보기
@@ -77,7 +77,7 @@ export async function GET(request: Request) {
       console.warn('[threads-post] 토큰 갱신 실패:', refreshNote);
     }
 
-    const postId = await publishText(auth, post.text, post.link);
+    const postId = await withTokenFallback(supabase, auth, (a) => publishText(a, post.text, post.link));
     await supabase
       .from('threads_auth')
       .update({ last_posted_draw: post.nextDrawNo, last_posted_at: new Date().toISOString(), last_post_id: postId })
