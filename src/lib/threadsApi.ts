@@ -118,3 +118,44 @@ export async function publishText(auth: ThreadsAuthRow, text: string, link: stri
   });
   return String(pub.id);
 }
+
+// 저장된 토큰으로 실패하면, Vercel 환경변수 THREADS_ACCESS_TOKEN에 새 토큰이 들어 있는지 보고
+// 다르면 그 토큰으로 바꿔 저장한 뒤 한 번 더 시도한다.
+// (토큰이 만료됐을 때 Vercel에 새 토큰만 넣고 다시 배포하면 자동 게시가 되살아나게 하기 위함)
+export async function withTokenFallback<T>(
+  supabase: Db,
+  auth: ThreadsAuthRow,
+  run: (auth: ThreadsAuthRow) => Promise<T>
+): Promise<T> {
+  try {
+    return await run(auth);
+  } catch (firstErr) {
+    const envToken = process.env.THREADS_ACCESS_TOKEN?.trim();
+    if (!envToken || envToken === auth.access_token) throw firstErr;
+
+    const me = await call(`${GRAPH}/${VERSION}/me?${new URLSearchParams({ fields: 'id', access_token: envToken })}`).catch(
+      () => null
+    );
+    if (!me?.id) throw firstErr;
+
+    const next: ThreadsAuthRow = {
+      ...auth,
+      access_token: envToken,
+      refreshed_at: new Date().toISOString(),
+      expires_at: null,
+      threads_user_id: String(me.id),
+    };
+    const { error } = await supabase
+      .from('threads_auth')
+      .update({
+        access_token: next.access_token,
+        refreshed_at: next.refreshed_at,
+        expires_at: null,
+        threads_user_id: next.threads_user_id,
+      })
+      .eq('id', 1);
+    if (error) console.warn('[threads] 새 토큰 저장 실패:', error.message);
+    console.warn('[threads] 저장된 토큰이 안 돼서 Vercel 환경변수의 새 토큰으로 바꿨어요.');
+    return run(next);
+  }
+}
