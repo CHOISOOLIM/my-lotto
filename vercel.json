@@ -26,6 +26,10 @@
     {
       "path": "/api/cron/token-check",
       "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/cron/sunday-post?only=threads",
+      "schedule": "0 10 21 12 *"
     }
   ]
 }
