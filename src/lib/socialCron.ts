@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { fetchAllDraws } from './supabaseData';
 import { SITE_URL } from './site';
 import { buildResultPost, buildStatsPost, isFreshDraw, type Platform, type SocialKind } from './socialPosts';
-import { loadAuth, publishText, refreshIfNeeded } from './threadsApi';
+import { loadAuth, publishText, refreshIfNeeded, withTokenFallback } from './threadsApi';
 import { loadInstagramAuth, publishInstagramImage, refreshInstagramIfNeeded } from './instagramApi';
 
 // 일요일(당첨번호)·수요일(재미 통계) 글을 스레드와 인스타에 함께 올린다.
@@ -92,10 +92,11 @@ export async function runSocialPost(request: Request, kind: SocialKind) {
         let auth = await loadAuth(supabase);
         try {
           auth = await refreshIfNeeded(supabase, auth);
-        } catch {
+        } catch (e) {
           // 갱신 실패해도 기존 토큰으로 계속
+          console.warn(`[${kind}-post] 스레드 토큰 갱신 실패:`, e instanceof Error ? e.message : e);
         }
-        postId = await publishText(auth, post.text, post.link);
+        postId = await withTokenFallback(supabase, auth, (a) => publishText(a, post.text, post.link));
       } else {
         let auth = await loadInstagramAuth(supabase);
         try {
