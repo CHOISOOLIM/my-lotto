@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -26,18 +27,23 @@ async function call(url: string, init?: RequestInit) {
   return json;
 }
 
-// 저장된 토큰을 읽는다. 아직 없으면 Vercel 환경변수 THREADS_ACCESS_TOKEN으로 처음 저장한다.
+export const tokenHash = (t: string) => createHash('sha256').update(t).digest('hex');
+
+// 저장된 토큰을 읽는다. 처음이거나, Vercel 환경변수 THREADS_ACCESS_TOKEN을 새 토큰으로 바꿨으면
+// 그 토큰으로 다시 저장한다 (비밀번호 변경 등으로 토큰이 끊겼을 때 환경변수만 바꾸면 되도록).
 export async function loadAuth(supabase: Db): Promise<ThreadsAuthRow> {
   const { data, error } = await supabase
     .from('threads_auth')
-    .select('access_token, refreshed_at, expires_at, threads_user_id, last_posted_draw')
+    .select('access_token, refreshed_at, expires_at, threads_user_id, last_posted_draw, seed_hash')
     .eq('id', 1)
     .maybeSingle();
   if (error) throw new Error(`threads_auth 조회 실패: ${error.message}`);
-  if (data) return data as ThreadsAuthRow;
+  const envToken = process.env.THREADS_ACCESS_TOKEN?.trim();
+  if (data && (!envToken || data.seed_hash === tokenHash(envToken))) return data as ThreadsAuthRow;
 
-  let token = process.env.THREADS_ACCESS_TOKEN;
+  let token = envToken;
   if (!token) throw new Error('THREADS_ACCESS_TOKEN 환경변수가 없습니다.');
+  const seedHash = tokenHash(token);
 
   // 앱 시크릿이 있으면 단기 토큰을 60일짜리 장기 토큰으로 바꿔 본다 (이미 장기 토큰이면 실패해도 무시).
   let expiresAt: string | null = null;
@@ -60,7 +66,8 @@ export async function loadAuth(supabase: Db): Promise<ThreadsAuthRow> {
     refreshed_at: new Date().toISOString(),
     expires_at: expiresAt,
     threads_user_id: String(me.id),
-    last_posted_draw: null,
+    last_posted_draw: data?.last_posted_draw ?? null,
+    seed_hash: seedHash,
   };
   const { error: insErr } = await supabase.from('threads_auth').upsert(row);
   if (insErr) throw new Error(`threads_auth 저장 실패: ${insErr.message}`);
@@ -84,6 +91,12 @@ export async function refreshIfNeeded(supabase: Db, auth: ThreadsAuthRow): Promi
     .eq('id', 1);
   if (error) throw new Error(`토큰 갱신 저장 실패: ${error.message}`);
   return next;
+}
+
+// 글을 올리지 않고 토큰이 살아 있는지만 확인한다.
+export async function checkThreadsToken(auth: ThreadsAuthRow): Promise<string> {
+  const me = await call(`${GRAPH}/${VERSION}/me?${new URLSearchParams({ fields: 'id,username', access_token: auth.access_token })}`);
+  return `@${me.username}`;
 }
 
 async function userId(auth: ThreadsAuthRow): Promise<string> {
