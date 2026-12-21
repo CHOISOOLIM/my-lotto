@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { tokenHash } from './threadsApi';
 
 // 공식 Instagram API (Instagram 로그인 방식)
 // https://developers.facebook.com/documentation/instagram-platform/content-publishing
@@ -36,18 +37,18 @@ async function call(url: string, init?: RequestInit) {
   return json;
 }
 
-// 저장된 토큰을 읽는다. 아직 없으면 Vercel 환경변수 INSTAGRAM_ACCESS_TOKEN으로 처음 저장한다.
-// (앱 대시보드에서 만든 토큰은 60일짜리 장기 토큰)
+// 저장된 토큰을 읽는다. 처음이거나 Vercel 환경변수 INSTAGRAM_ACCESS_TOKEN을 새 토큰으로 바꿨으면 다시 저장한다.
 export async function loadInstagramAuth(supabase: Db): Promise<InstagramAuthRow> {
   const { data, error } = await supabase
     .from('instagram_auth')
-    .select('access_token, refreshed_at, expires_at, ig_user_id, last_posted_draw')
+    .select('access_token, refreshed_at, expires_at, ig_user_id, last_posted_draw, seed_hash')
     .eq('id', 1)
     .maybeSingle();
   if (error) throw new Error(`instagram_auth 조회 실패: ${error.message}`);
-  if (data) return data as InstagramAuthRow;
+  const envToken = process.env.INSTAGRAM_ACCESS_TOKEN?.trim();
+  if (data && (!envToken || data.seed_hash === tokenHash(envToken))) return data as InstagramAuthRow;
 
-  const token = process.env.INSTAGRAM_ACCESS_TOKEN;
+  const token = envToken;
   if (!token) throw new Error('INSTAGRAM_ACCESS_TOKEN 환경변수가 없습니다.');
   let igUserId = process.env.INSTAGRAM_USER_ID || DEFAULT_IG_USER_ID;
   if (!isFbToken(token)) {
@@ -60,7 +61,8 @@ export async function loadInstagramAuth(supabase: Db): Promise<InstagramAuthRow>
     refreshed_at: new Date().toISOString(),
     expires_at: null,
     ig_user_id: igUserId,
-    last_posted_draw: null,
+    last_posted_draw: data?.last_posted_draw ?? null,
+    seed_hash: tokenHash(token),
   };
   const { error: insErr } = await supabase.from('instagram_auth').upsert(row);
   if (insErr) throw new Error(`instagram_auth 저장 실패: ${insErr.message}`);
@@ -85,6 +87,15 @@ export async function refreshInstagramIfNeeded(supabase: Db, auth: InstagramAuth
     .eq('id', 1);
   if (error) throw new Error(`토큰 갱신 저장 실패: ${error.message}`);
   return next;
+}
+
+// 글을 올리지 않고 토큰이 살아 있는지만 확인한다.
+export async function checkInstagramToken(auth: InstagramAuthRow): Promise<string> {
+  const host = hostFor(auth.access_token);
+  const j = await call(`${host}/${VERSION}/${auth.ig_user_id}?fields=username`, {
+    headers: { Authorization: `Bearer ${auth.access_token}` },
+  });
+  return `@${j.username}`;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
