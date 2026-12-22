@@ -6,10 +6,10 @@ const srv=http.createServer((q,r)=>{const f=path.join(process.cwd(),decodeURICom
 const url=`http://127.0.0.1:${srv.address().port}/index.html`;
 const br=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
 const [mode,arg]=process.argv.slice(2);const dir=mode==='still'?'stills':'frames';if(!process.argv[4])fs.rmSync(dir,{recursive:true,force:true});fs.mkdirSync(dir,{recursive:true});
-async function run(ts){const p=await br.newPage();p.on('console',m=>console.log(m.text().slice(0,400)));p.on('pageerror',e=>console.log('ERR',e.message));
+const t0=Date.now();let done=0;
+async function run(ts){const p=await br.newPage();p.on('console',m=>{if(!m.text().includes('GL Driver'))console.log(m.text().slice(0,400))});p.on('pageerror',e=>console.log('ERR',e.message));
  await p.goto(url);await p.waitForFunction('window.ready',null,{timeout:120000});
- for(const [n,t] of ts){fs.writeFileSync(`${dir}/${n}.jpg`,Buffer.from(await p.evaluate(t=>frame(t),t),'base64'))}await p.close()}
-const t0=Date.now();
+ for(const [n,t] of ts){fs.writeFileSync(`${dir}/${n}.jpg`,Buffer.from(await p.evaluate(t=>frame(t),t),'base64'));if(++done%20===0)console.log(done,'장',Math.round((Date.now()-t0)/1000)+'초')}await p.close()}
 if(mode==='still')await run(arg.split(',').map(t=>[t,+t]));
 else{const N=432,K=+arg||2,[A,B]=(process.argv[4]||'0-431').split('-').map(Number),all=[...Array(N)].map((_,i)=>[String(i).padStart(4,'0'),i/30]).slice(A,B+1);await Promise.all([...Array(K)].map((_,k)=>run(all.filter((_,i)=>i%K===k))))}
 console.log('sec',(Date.now()-t0)/1000);await br.close();srv.close();

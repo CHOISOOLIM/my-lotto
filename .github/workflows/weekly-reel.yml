@@ -19,23 +19,30 @@ permissions:
 
 concurrency:
   group: weekly-reel-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  SITE: https://my-lotto-iota.vercel.app
+
+defaults:
+  run:
+    working-directory: reel
 
 jobs:
-  render:
+  # 1) 최신 회차 번호와 문구를 사이트에서 받는다
+  prepare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 20
     permissions:
-      contents: write # Releases에 영상 저장
+      contents: read
       actions: write # 60일 자동 중지 방지
-    env:
-      GH_TOKEN: ${{ github.token }}
-      SITE: https://my-lotto-iota.vercel.app
-    defaults:
-      run:
-        working-directory: reel
+    outputs:
+      no: ${{ steps.data.outputs.no }}
+      skip: ${{ steps.data.outputs.skip }}
     steps:
       - uses: actions/checkout@v4
-
       - name: 최신 회차 데이터 받기
         id: data
         run: |
@@ -55,35 +62,74 @@ jobs:
             echo "$no회 영상은 이미 있습니다."
             echo "skip=1" >> "$GITHUB_OUTPUT"
           fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: data
+          path: reel/data.json
+      - name: 예약 실행 유지
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/weekly-reel.yml/enable"
 
+  # 2) 432장의 그림을 6대가 나눠 그린다
+  render:
+    needs: prepare
+    if: needs.prepare.outputs.skip != '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      matrix:
+        range: ['0-59', '60-119', '120-179', '180-239', '240-329', '330-431']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: data
+          path: reel
       - name: 도구 설치
-        if: steps.data.outputs.skip != '1'
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
-          pip install --quiet --break-system-packages numpy
           npm ci
           npx playwright install --with-deps chromium
+      - name: 그림 그리기
+        run: node render.mjs video 3 ${{ matrix.range }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-${{ matrix.range }}
+          path: reel/frames
+          retention-days: 1
+          compression-level: 0
 
-      - name: 영상 만들기
-        if: steps.data.outputs.skip != '1'
-        run: bash build.sh
-
+  # 3) 소리를 넣어 영상으로 묶고 보관한다
+  finish:
+    needs: [prepare, render]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write # Releases에 영상 저장
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          merge-multiple: true
+          path: reel/frames
+      - name: 영상 묶기
+        run: |
+          test "$(ls frames | wc -l)" = 432
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install --quiet --break-system-packages numpy
+          bash build.sh skip
+          ffprobe -v error -show_entries stream=codec_name,width,height,duration -show_entries format=size -of compact reel.mp4
       - name: 시험본 보관 (PR)
         if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: reel
           path: reel/reel.mp4
-
       - name: 영상 저장
-        if: github.event_name != 'pull_request' && steps.data.outputs.skip != '1'
+        if: github.event_name != 'pull_request'
         run: |
-          no=${{ steps.data.outputs.no }}
+          no=${{ needs.prepare.outputs.no }}
           mv reel.mp4 "lotto-$no.mp4"
           gh release view "reel-$no" >/dev/null 2>&1 || gh release create "reel-$no" --title "로또 $no회 홍보 영상" --notes "자동으로 만든 영상입니다." --latest=false
           gh release upload "reel-$no" "lotto-$no.mp4" --clobber
-
-      - name: 예약 실행 유지
-        if: github.event_name == 'schedule'
-        continue-on-error: true
-        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/weekly-reel.yml/enable"
