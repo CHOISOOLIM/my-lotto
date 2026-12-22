@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { tokenHash } from './threadsApi';
+import { VideoNotReadyError, waitForVideo } from './videoWait';
 
 // 공식 Instagram API (Instagram 로그인 방식)
 // https://developers.facebook.com/documentation/instagram-platform/content-publishing
@@ -118,6 +119,41 @@ export async function publishInstagramImage(auth: InstagramAuthRow, imageUrl: st
     const s = await call(`${host}/${VERSION}/${creationId}?fields=status_code`, { headers });
     if (s.status_code === 'FINISHED') break;
     if (s.status_code === 'ERROR' || s.status_code === 'EXPIRED') throw new Error(`인스타 이미지 준비 실패: ${s.status_code}`);
+  }
+
+  const pub = await call(`${host}/${VERSION}/${uid}/media_publish`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ creation_id: creationId }),
+  });
+  return String(pub.id);
+}
+
+// 세로 영상(공개 mp4 주소)을 릴스로 올린다. 준비 단계에서 실패하면 VideoNotReadyError를 던진다 (아직 게시 전이라 사진으로 대신 올려도 안전).
+export async function publishInstagramReel(
+  auth: InstagramAuthRow,
+  videoUrl: string,
+  caption: string,
+  coverMs: number
+): Promise<string> {
+  const uid = auth.ig_user_id;
+  if (!uid) throw new Error('인스타 계정 id가 없습니다.');
+  const host = hostFor(auth.access_token);
+  const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.access_token}` };
+  let creationId: string;
+  try {
+    const container = await call(`${host}/${VERSION}/${uid}/media`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ media_type: 'REELS', video_url: videoUrl, caption, share_to_feed: true, thumb_offset: coverMs }),
+    });
+    creationId = String(container.id);
+    await waitForVideo(async () => {
+      const s = await call(`${host}/${VERSION}/${creationId}?fields=status_code,status`, { headers });
+      return { state: s.status_code, detail: s.status };
+    });
+  } catch (err) {
+    throw new VideoNotReadyError(err instanceof Error ? err.message : '영상 준비 실패');
   }
 
   const pub = await call(`${host}/${VERSION}/${uid}/media_publish`, {

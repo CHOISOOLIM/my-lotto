@@ -1,0 +1,135 @@
+name: 주간 홍보 영상 만들기
+
+# 매주 일요일 새벽(한국 시간) 최신 회차 영상을 만들어 Releases에 보관한다.
+# 오전 9시쯤 사이트의 sunday-post 크론이 이 영상을 인스타·스레드에 올린다.
+# 영상이 없으면 sunday-post가 예전처럼 사진·글로 올린다.
+on:
+  schedule:
+    - cron: '17 17 * * 6' # 일 02:17 KST
+    - cron: '17 20 * * 6' # 일 05:17 KST (첫 번째가 빠졌을 때 대비, 이미 있으면 바로 끝남)
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['reel/**', '.github/workflows/weekly-reel.yml']
+  pull_request:
+    paths: ['reel/**', '.github/workflows/weekly-reel.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly-reel-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  SITE: https://my-lotto-iota.vercel.app
+
+defaults:
+  run:
+    working-directory: reel
+
+jobs:
+  # 1) 최신 회차 번호와 문구를 사이트에서 받는다
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: write # 60일 자동 중지 방지
+    outputs:
+      no: ${{ steps.data.outputs.no }}
+      skip: ${{ steps.data.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 최신 회차 데이터 받기
+        id: data
+        run: |
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            cp data.sample.json data.json
+          else
+            # 막 배포 중일 수 있어 최대 10분 기다린다
+            for i in $(seq 1 20); do
+              curl -fsS "$SITE/api/reel/data" -o data.json && break
+              sleep 30
+            done
+            test -s data.json
+          fi
+          no=$(jq -er '.drawNo | numbers' data.json)
+          echo "no=$no" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" != pull_request ] && gh release view "reel-$no" --json assets --jq '.assets[].name' | grep -qx "lotto-$no.mp4"; then
+            echo "$no회 영상은 이미 있습니다."
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: data
+          path: reel/data.json
+      - name: 예약 실행 유지
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/weekly-reel.yml/enable"
+
+  # 2) 432장의 그림을 6대가 나눠 그린다
+  render:
+    needs: prepare
+    if: needs.prepare.outputs.skip != '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      matrix:
+        range: ['0-59', '60-119', '120-179', '180-239', '240-329', '330-431']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: data
+          path: reel
+      - name: 도구 설치
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: 그림 그리기
+        run: node render.mjs video 3 ${{ matrix.range }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-${{ matrix.range }}
+          path: reel/frames
+          retention-days: 1
+          compression-level: 0
+
+  # 3) 소리를 넣어 영상으로 묶고 보관한다
+  finish:
+    needs: [prepare, render]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write # Releases에 영상 저장
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          merge-multiple: true
+          path: reel/frames
+      - name: 영상 묶기
+        run: |
+          test "$(ls frames | wc -l)" = 432
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install --quiet --break-system-packages numpy
+          bash build.sh skip
+          ffprobe -v error -show_entries stream=codec_name,width,height,duration -show_entries format=size -of compact reel.mp4
+      - name: 시험본 보관 (PR)
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: reel
+          path: reel/reel.mp4
+      - name: 영상 저장
+        if: github.event_name != 'pull_request'
+        run: |
+          no=${{ needs.prepare.outputs.no }}
+          mv reel.mp4 "lotto-$no.mp4"
+          gh release view "reel-$no" >/dev/null 2>&1 || gh release create "reel-$no" --title "로또 $no회 홍보 영상" --notes "자동으로 만든 영상입니다." --latest=false
+          gh release upload "reel-$no" "lotto-$no.mp4" --clobber

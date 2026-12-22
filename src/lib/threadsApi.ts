@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { VideoNotReadyError, waitForVideo } from './videoWait';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = SupabaseClient<any, any, any>;
@@ -123,6 +124,32 @@ export async function publishText(auth: ThreadsAuthRow, text: string, link: stri
     if (s.status === 'ERROR' || s.status === 'EXPIRED') {
       throw new Error(`Threads 글 준비 실패: ${s.error_message || s.status}`);
     }
+  }
+
+  const pub = await call(`${GRAPH}/${VERSION}/${uid}/threads_publish`, {
+    method: 'POST',
+    body: new URLSearchParams({ creation_id: creationId, access_token: auth.access_token }),
+  });
+  return String(pub.id);
+}
+
+// 영상(공개 mp4 주소) + 본문을 올린다. 준비 단계에서 실패하면 VideoNotReadyError를 던진다.
+// (영상 글에는 링크 카드를 붙일 수 없어서 링크는 본문에 들어 있어야 한다)
+export async function publishVideo(auth: ThreadsAuthRow, text: string, videoUrl: string): Promise<string> {
+  const uid = await userId(auth);
+  let creationId: string;
+  try {
+    const body = new URLSearchParams({ media_type: 'VIDEO', video_url: videoUrl, text, access_token: auth.access_token });
+    const container = await call(`${GRAPH}/${VERSION}/${uid}/threads`, { method: 'POST', body });
+    creationId = String(container.id);
+    await waitForVideo(async () => {
+      const s = await call(
+        `${GRAPH}/${VERSION}/${creationId}?${new URLSearchParams({ fields: 'status,error_message', access_token: auth.access_token })}`
+      );
+      return { state: s.status, detail: s.error_message };
+    });
+  } catch (err) {
+    throw new VideoNotReadyError(err instanceof Error ? err.message : '영상 준비 실패');
   }
 
   const pub = await call(`${GRAPH}/${VERSION}/${uid}/threads_publish`, {
