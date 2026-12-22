@@ -3,11 +3,14 @@ import { createClient } from '@supabase/supabase-js';
 import { fetchAllDraws } from './supabaseData';
 import { SITE_URL } from './site';
 import { buildResultPost, buildStatsPost, isFreshDraw, type Platform, type SocialKind } from './socialPosts';
-import { loadAuth, publishText, refreshIfNeeded, withTokenFallback } from './threadsApi';
-import { loadInstagramAuth, publishInstagramImage, refreshInstagramIfNeeded } from './instagramApi';
+import { loadAuth, publishText, publishVideo, refreshIfNeeded, withTokenFallback } from './threadsApi';
+import { loadInstagramAuth, publishInstagramImage, publishInstagramReel, refreshInstagramIfNeeded } from './instagramApi';
+import { hasReel, REEL_COVER_MS } from './reelData';
+import { VideoNotReadyError } from './videoWait';
 
 // 일요일(당첨번호)·수요일(재미 통계) 글을 스레드와 인스타에 함께 올린다.
 // ?dry=1 : 올리지 않고 미리 보기 / ?force=1 : 이미 올렸어도 다시 / ?only=threads|instagram
+// 일요일 글은 이번 회차 영상(reel/ 폴더, GitHub Actions가 새벽에 만듦)이 있으면 영상으로, 없으면 사진·글로 올린다.
 // 중복 게시는 social_posts 표(플랫폼·종류·회차)로 막는다.
 
 const LABEL: Record<SocialKind, string> = { result: '일요일 당첨번호', stats: '수요일 통계' };
@@ -57,10 +60,14 @@ export async function runSocialPost(request: Request, kind: SocialKind) {
     return NextResponse.json({ ok: false, error: message }, { status: 500 });
   }
 
+  const videoUrl =
+    kind === 'result' && (await hasReel(draws[0].draw_no)) ? `${SITE_URL}/api/reel/video?draw=${draws[0].draw_no}` : null;
+
   if (dry) {
     return NextResponse.json({
       ok: true,
       dry: true,
+      videoUrl,
       posts: platforms.map((p) => {
         const post = build(draws, p);
         return { platform: p, length: post.text.length, imageUrl: `${SITE_URL}${post.imagePath}`, ...post };
@@ -70,6 +77,18 @@ export async function runSocialPost(request: Request, kind: SocialKind) {
 
   const results: Record<string, unknown> = {};
   const errors: string[] = [];
+  const notes: string[] = [];
+  // 영상으로 올리되, 영상 준비에 실패하면 사진·글로 대신 올린다.
+  const withVideo = async (platform: Platform, video: (url: string) => Promise<string>, plain: () => Promise<string>) => {
+    if (!videoUrl) return plain();
+    try {
+      return await video(videoUrl);
+    } catch (e) {
+      if (!(e instanceof VideoNotReadyError)) throw e;
+      notes.push(`${platform}: ${e.message}`);
+      return plain();
+    }
+  };
   for (const platform of platforms) {
     const post = build(draws, platform);
     try {
@@ -96,7 +115,13 @@ export async function runSocialPost(request: Request, kind: SocialKind) {
           // 갱신 실패해도 기존 토큰으로 계속
           console.warn(`[${kind}-post] 스레드 토큰 갱신 실패:`, e instanceof Error ? e.message : e);
         }
-        postId = await withTokenFallback(supabase, auth, (a) => publishText(a, post.text, post.link));
+        postId = await withTokenFallback(supabase, auth, (a) =>
+          withVideo(
+            platform,
+            (url) => publishVideo(a, post.text, url),
+            () => publishText(a, post.text, post.link)
+          )
+        );
       } else {
         let auth = await loadInstagramAuth(supabase);
         try {
@@ -104,13 +129,18 @@ export async function runSocialPost(request: Request, kind: SocialKind) {
         } catch {
           // 갱신 실패해도 기존 토큰으로 계속
         }
-        postId = await publishInstagramImage(auth, `${SITE_URL}${post.imagePath}`, post.text);
+        postId = await withVideo(
+          platform,
+          (url) => publishInstagramReel(auth, url, post.text, REEL_COVER_MS),
+          () => publishInstagramImage(auth, `${SITE_URL}${post.imagePath}`, post.text)
+        );
       }
 
       await supabase
         .from('social_posts')
         .upsert({ platform, kind, ref: post.ref, post_id: postId, posted_at: new Date().toISOString() });
       results[platform] = postId;
+      if (kind === 'result' && !videoUrl) notes.push(`${platform}: 이번 회차 영상이 없음`);
     } catch (err) {
       const message = err instanceof Error ? err.message : '게시 오류';
       errors.push(`${platform}: ${message}`);
@@ -118,6 +148,10 @@ export async function runSocialPost(request: Request, kind: SocialKind) {
     }
   }
 
+  if (notes.length > 0) {
+    console.warn(`[${kind}-post] 영상 대신 사진·글로 게시:`, notes.join(' | '));
+    await notifyTelegram(`[로또 사이트] ${LABEL[kind]}를 영상 대신 사진·글로 올렸어요\n${notes.join('\n')}`);
+  }
   if (errors.length > 0) {
     console.error(`[${kind}-post] 실패:`, errors.join(' | '));
     await notifyTelegram(`[로또 사이트] ${LABEL[kind]} 자동 게시 실패\n${errors.join('\n')}`);

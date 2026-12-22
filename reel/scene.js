@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from './node_modules/three/examples/jsm/environments/RoomEnvironment.js';
 const W=1080,H=1920,FPS=30,BEAT=0.6;
 export const DUR=14.4;
-const data=await (await fetch('data-1255.json')).json();
+const data=await (await fetch('data.json')).json();
 await Promise.all(['900','800','600'].map(w=>document.fonts.load(`${w} 40px P`,'로또 0123')));
 const out=document.getElementById('c'),g=out.getContext('2d');
 const V=(x,y,z=0)=>new THREE.Vector3(x,y,z), px=(x,y,z=0)=>V((x-540)/100,(960-y)/100,z);
@@ -10,7 +10,7 @@ const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)), prog=(t,a,b)=>clamp((t-a)/(b
 const outC=x=>1-Math.pow(1-x,3), outQ=x=>1-Math.pow(1-x,5), inC=x=>x*x*x, io=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;
 const back=x=>{const c=1.5;return 1+(c+1)*Math.pow(x-1,3)+c*Math.pow(x-1,2)};
 const lerp=(a,b,k)=>a+(b-a)*k;
-let seed=20261219;const rnd=()=>{seed=(seed+0x6D2B79F5)|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+let seed=data.drawNo*7919;const rnd=()=>{seed=(seed+0x6D2B79F5)|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 
 /* ---------- three ---------- */
 const R=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});
@@ -120,8 +120,11 @@ for(let f=-WARM;f<NF;f++){
 /* ---------- picked ball choreography ---------- */
 const S2=7.8,S3=11.4;                       // scene cuts
 const HERO=px(540,760,9);
-const colX=i=>540+(i-2)*186;
-const groupPos=n=>{const b=n<=40?Math.ceil(n/10)-1:4;const same=data.numbers.filter(m=>(m<=40?Math.ceil(m/10)-1:4)===b);return px(colX(b),1085-same.indexOf(n)*182,2)};
+// 통계 장면: 공을 묶음(group)별로 모아 보여 준다. 묶음 수에 따라 간격과 공 크기가 달라진다.
+const GR=data.groups,GN=GR.length,GPITCH=[0,0,470,310,220,186][GN],GCOL=[1,3,3,2,1,1][GN],GBALL=GN>=4?.86:.72,GGAP=GN>=4?182:154;
+const colX=i=>540+(i-(GN-1)/2)*GPITCH;
+const groupPos=n=>{const b=GR.findIndex(x=>x.nums.includes(n)),k=GR[b].nums.indexOf(n),row=Math.floor(k/GCOL),inRow=Math.min(GCOL,GR[b].nums.length-row*GCOL);
+  return px(colX(b)+(k%GCOL-(inRow-1)/2)*GGAP,1085+(GN>=4?0:12)-row*GGAP,2)};
 const ID=new THREE.Quaternion();
 function pickState(i,t){
   const n=picks[i],L=LAND[i],t0=T0(i);
@@ -144,7 +147,7 @@ function pickState(i,t){
   if(t>S2-.3){const st=S2-.15+i*.05;
     if(bonus){const k=inC(prog(t,S2-.3,S2+.1));p.y-=k*7;}
     else{const G=groupPos(n);const kk=prog(t,st,st+.6),k=back(kk);
-      const from=slot(i);p=from.clone().lerp(G,kk<1?k:1);p.y+=Math.sin(kk*Math.PI)*.8;sc=lerp(TR,.86,outC(kk));
+      const from=slot(i);p=from.clone().lerp(G,kk<1?k:1);p.y+=Math.sin(kk*Math.PI)*.8;sc=lerp(TR,GBALL,outC(kk));
       const e=new THREE.Quaternion().setFromAxisAngle(V(0,1,0),(1-outC(kk))*Math.PI*2*(kk>0?1:0));q=e;
       if(t>S2+1.9){const w=S2+1.95+(px(0,0).x*0)+i*.07;const u=prog(t,w,w+.42);p.y+=Math.sin(u*Math.PI)*.42;}
     }}
@@ -166,6 +169,8 @@ function text(s,x,y,size,{w=900,c='#fff',a=1,k=1,al='center',ls=-.02}={}){ // k:
 function rich(parts,y,size,o={}){g.font=`${o.w||900} ${size}px P`;g.letterSpacing=`${size*-.02}px`;const ws=parts.map(p=>g.measureText(p[0]).width);let x=540-ws.reduce((a,b)=>a+b)/2;parts.forEach((p,i)=>{text(p[0],x,y,size,{...o,c:p[1],al:'left'});x+=ws[i]})}
 const pill=(x,y,w,h,c)=>{g.fillStyle=c;g.beginPath();g.roundRect(x-w/2,y-h/2,w,h,h/2);g.fill()};
 const GOLD='#ffc93c';
+const fit=(list,size,max=960)=>{g.font=`900 ${size}px P`;g.letterSpacing=`${size*-.02}px`;return Math.floor(size*Math.min(1,max/Math.max(...list.map(s=>g.measureText(s).width))))};
+const tSize=fit(data.title,112),hSize=fit([data.hook.map(h=>h[0]).join('')],92);
 const conf=Array.from({length:70},()=>({x:rnd(),a:-Math.PI/2+(rnd()-.5)*2.1,v:900+rnd()*1100,r:rnd()*6,w:rnd()*9-4.5,s:12+rnd()*14,c:['#ffb800','#1f9bf5','#f5394f','#c6cfdb','#1fbf6b'][Math.floor(rnd()*5)],d:rnd()*.12}));
 function confetti(u,y0){if(u<0||u>2.6)return;for(const c of conf){const t=u-c.d;if(t<0)continue;const dr=1.9,e=(1-Math.exp(-dr*t))/dr;
   const x=540+(c.x-.5)*300+Math.cos(c.a)*c.v*e,y=y0+Math.sin(c.a)*c.v*e+260*t*t;g.save();g.globalAlpha=clamp(1-(u-1.7)/.8);g.translate(x,y);g.rotate(c.r+c.w*t);g.scale(1,Math.cos(c.r+t*7));g.fillStyle=c.c;g.fillRect(-c.s/2,-c.s*.3,c.s,c.s*.6);g.restore()}}
@@ -187,10 +192,11 @@ function draw(t){
   if(o1>0){
     // hook is fully readable on frame 0 so it also works as the cover
     const h=1;
-    if(h>0){rich([['공 ', '#fff'],['색깔','#ffc93c'],['을 잘 보세요','#fff']],1330+0,92,{a:h*(1-prog(t,1.25,1.42))});}
+    if(h>0){rich(data.hook.map(([s,hi])=>[s,hi?GOLD:'#fff']),1330,hSize,{a:h*(1-prog(t,1.25,1.42))});}
     text(`로또 ${data.drawNo}회`,540,226,58,{w:800,c:GOLD,a:o1});
     text('당첨번호',540,338,116,{a:o1});
   }
+  if(t>S2&&t<S3)confetti(t-(S2+1.8),1120); // 숫자를 가리지 않게 공 뒤에
   g.drawImage(R.domElement,0,0);
   const bk=outC(prog(t,LAND[6]-.05,LAND[6]+.25))*o1;
   if(bk>0)text('보너스',552,1483,50,{w:800,c:'#c9d6ee',a:bk,al:'right'});
@@ -198,13 +204,13 @@ function draw(t){
   const o2=1-prog(t,S3-.25,S3-.05);
   if(t>S2&&o2>0){
     const r=(d,l=.45)=>outQ(prog(t,S2+d,S2+d+l));
-    text('다섯 가지 색이',540,420,112,{k:r(.1),a:o2});
-    text('전부 나왔어요',540,560,112,{k:r(.22),a:o2,c:GOLD});
-    ['1~10','11~20','21~30','31~40','41~45'].forEach((s,i)=>{const k=outC(prog(t,S2+.55+i*.06,S2+.85+i*.06));if(k<=0)return;g.save();g.globalAlpha=k*o2;const n=[5,15,25,35,45][i];pill(colX(i),1224+(1-k)*20,156,58,COL(n));text(s,colX(i),1237+(1-k)*20,37,{w:800,c:n===25||n===15?'#fff':'#0c1220',a:k*o2,ls:-.01});g.restore()});
-    const cn=Math.round(data.fiveColorCount*outC(prog(t,S2+1.05,S2+1.75)));
+    text(data.title[0],540,420,tSize,{k:r(.1),a:o2});
+    text(data.title[1],540,560,tSize,{k:r(.22),a:o2,c:GOLD});
+    GR.forEach((x,i)=>{const k=outC(prog(t,S2+.55+i*.06,S2+.85+i*.06));if(k<=0)return;g.save();g.globalAlpha=k*o2;g.font='800 37px P';
+      pill(colX(i),1224+(1-k)*20,Math.max(156,g.measureText(x.label).width+60),58,x.color);text(x.label,colX(i),1237+(1-k)*20,37,{w:800,c:x.fg,a:k*o2,ls:-.01});g.restore()});
+    const cn=Math.round(data.count*outC(prog(t,S2+1.05,S2+1.75)));
     const k=r(1.0);rich([[`${data.totalDraws.toLocaleString()}회 중 `,'#fff'],[`${cn}회`,GOLD]],1378,96,{k,a:o2});
-    text(`전체 추첨의 약 ${Math.round(data.fiveColorCount/data.totalDraws*100)}%`,540,1456,46,{w:600,c:'#c9d6ee',k:r(1.2),a:o2});
-    confetti(t-(S2+1.8),1120);
+    text(`전체 추첨의 약 ${Math.round(data.count/data.totalDraws*100)}%`,540,1456,46,{w:600,c:'#c9d6ee',k:r(1.2),a:o2});
   }
   // scene 3
   if(t>S3){const r=(d,l=.5)=>outQ(prog(t,S3+d,S3+d+l));
