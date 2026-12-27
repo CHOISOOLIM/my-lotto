@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { fetchAllDraws } from './supabaseData';
+import { syncNewDraws } from './drawSync';
 import { SITE_URL } from './site';
 import { buildResultPost, buildStatsPost, isFreshDraw, type Platform, type SocialKind } from './socialPosts';
 import { loadAuth, publishText, publishVideo, refreshIfNeeded, withTokenFallback } from './threadsApi';
@@ -50,6 +51,16 @@ export async function runSocialPost(request: Request, kind: SocialKind) {
   try {
     draws = await fetchAllDraws();
     if (draws.length === 0) throw new Error('당첨번호 데이터가 없습니다.');
+    // 이번 주 번호가 아직 없으면 게시 전에 한 번 더 받아 본다 (토요일 밤 업데이트를 놓친 경우 대비).
+    if (!isFreshDraw(draws[0]) && !dry) {
+      try {
+        const { added, notes } = await syncNewDraws(supabase);
+        if (notes.length > 0) console.warn(`[${kind}-post]`, notes.join(' | '));
+        if (added.length > 0) draws = await fetchAllDraws();
+      } catch (e) {
+        console.warn(`[${kind}-post] 번호 다시 받기 실패:`, e instanceof Error ? e.message : e);
+      }
+    }
     if (kind === 'result' && !isFreshDraw(draws[0]) && !force) {
       throw new Error(`이번 주 당첨번호가 아직 저장되지 않았어요 (마지막 ${draws[0].draw_no}회). 번호 자동 업데이트를 확인해 주세요.`);
     }

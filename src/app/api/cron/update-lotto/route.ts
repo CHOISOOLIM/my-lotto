@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { syncNewDraws } from '@/lib/drawSync';
 
 // 특정 회차의 1·2등 당첨 판매점 수집 헬퍼
 async function syncWinningStores(supabase: any, drawNo: number) {
@@ -101,43 +102,10 @@ export async function GET(request: Request) {
   );
 
   try {
-    const { data: latestRow, error: fetchError } = await supabase
-      .from('lotto_draws')
-      .select('draw_no')
-      .order('draw_no', { ascending: false })
-      .limit(1)
-      .single();
+    const { latestInDb, added, notes } = await syncNewDraws(supabase);
+    if (notes.length > 0) console.warn('[update-lotto]', notes.join(' | '));
 
-    if (fetchError && fetchError.code !== 'PGRST116') {
-      throw fetchError;
-    }
-
-    const latestInDb = latestRow ? latestRow.draw_no : 0;
-
-    const mirrorRes = await fetch(
-      'https://smok95.github.io/lotto/results/all.json',
-      { cache: 'no-store' }
-    );
-
-    if (!mirrorRes.ok) {
-      return NextResponse.json(
-        { ok: false, error: '데이터 소스에 연결할 수 없습니다.' },
-        { status: 502 }
-      );
-    }
-
-    const allDraws: Array<{
-      draw_no: number;
-      date: string;
-      numbers: number[];
-      bonus_no: number;
-    }> = await mirrorRes.json();
-
-    const newDraws = allDraws
-      .filter((d) => d.draw_no > latestInDb)
-      .sort((a, b) => a.draw_no - b.draw_no);
-
-    if (newDraws.length === 0) {
+    if (added.length === 0) {
       // 새 당첨번호는 없더라도 최신 회차 판매점이 아직 비어 있다면 보충 수집
       let backfilledCount = 0;
       if (latestInDb > 0) {
@@ -158,21 +126,11 @@ export async function GET(request: Request) {
             ? `최신 ${latestInDb}회 판매점 ${backfilledCount}곳 보충 업데이트 완료`
             : '이미 최신 회차까지 반영되어 있습니다.',
         latestInDb,
+        notes,
       });
     }
 
-    const rowsToUpsert = newDraws.map((draw) => ({
-      draw_no: draw.draw_no,
-      draw_date: draw.date.slice(0, 10),
-      numbers: [...draw.numbers].sort((a, b) => a - b),
-      bonus_no: draw.bonus_no,
-    }));
-
-    const { error: upsertError } = await supabase
-      .from('lotto_draws')
-      .upsert(rowsToUpsert, { onConflict: 'draw_no' });
-
-    if (upsertError) throw upsertError;
+    const rowsToUpsert = added;
 
     const lastDrawNo = rowsToUpsert[rowsToUpsert.length - 1].draw_no;
 
