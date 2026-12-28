@@ -1,0 +1,61 @@
+{
+  "date": "2026-12-27",
+  "postDate": "2026-12-28",
+  "question": "어제 가장 기억에 남은 숫자는 뭐였어요?",
+  "issues": [
+    {
+      "number": "6",
+      "unit": "년",
+      "motif": "confetti",
+      "headline": "말자 할매 김영희,\nKBS 연예대상의 대상",
+      "body": "2020년 김숙 이후 6년 만에 나온 여성 대상이에요. 일이 없던 시절 오른 맥줏집 무대가 지금의 말자 할매를 만들었다고 해요.",
+      "sources": [
+        "헤럴드경제",
+        "대구신문",
+        "bnt뉴스"
+      ],
+      "short": "김숙 님 이후 6년 만에 나온 KBS 연예대상 여성 대상, 말자 할매 김영희 님",
+      "urls": [
+        "https://biz.heraldcorp.com/article/10980706",
+        "https://www.idaegu.co.kr/news/articleView.html?idxno=569635",
+        "https://www.bntnews.co.kr/article/view/bnt202612280011"
+      ]
+    },
+    {
+      "number": "5.7",
+      "unit": "cm",
+      "motif": "snow",
+      "headline": "서울에 올겨울 첫 대설주의보",
+      "body": "일요일 저녁 두 시간쯤 이어졌고, 구로구에는 7시까지 5.7cm가 쌓였어요. 31일에도 눈이나 비가 올 수 있어요.",
+      "sources": [
+        "제민일보",
+        "YTN",
+        "한국경제"
+      ],
+      "short": "서울 올겨울 첫 대설주의보, 구로구에 저녁 7시까지 쌓인 눈",
+      "urls": [
+        "https://www.jemin.com/news/articleView.html?idxno=855577",
+        "https://www.ytn.co.kr/_ln/0108_202612272106097791",
+        "https://www.hankyung.com/article/2026122741681"
+      ]
+    },
+    {
+      "number": "10,700",
+      "unit": "원",
+      "motif": "rise",
+      "headline": "이번 주 금요일부터 최저임금이 올라요",
+      "body": "1월 1일부터 시급 10,700원이에요. 올해보다 380원 올랐고, 주 40시간이면 한 달 2,236,300원이에요.",
+      "sources": [
+        "고용노동부 고시",
+        "한국경제",
+        "KNN"
+      ],
+      "short": "이번 주 금요일부터 바뀌는 최저임금",
+      "urls": [
+        "https://www.seoullabor.or.kr/portal/bbs/selectBbs.do?bbs_code=A1006&bbs_seq=2381",
+        "https://www.hankyung.com/article/2026071453917",
+        "https://news.knn.co.kr/news/article_sns/1500"
+      ]
+    }
+  ]
+}
