@@ -12,6 +12,10 @@
       "schedule": "0 23 * * 6"
     },
     {
+      "path": "/api/cron/update-lotto",
+      "schedule": "0 4 * * 1"
+    },
+    {
       "path": "/api/cron/threads-post",
       "schedule": "0 8 * * 5"
     },
@@ -22,6 +26,18 @@
     {
       "path": "/api/cron/sunday-post",
       "schedule": "0 0 * * 0"
+    },
+    {
+      "path": "/api/cron/sunday-post",
+      "schedule": "0 5 * * 0"
+    },
+    {
+      "path": "/api/cron/sunday-post?final=1",
+      "schedule": "0 11 * * 0"
+    },
+    {
+      "path": "/api/cron/sunday-post?final=1",
+      "schedule": "0 5 * * 1"
     },
     {
       "path": "/api/cron/midweek-post",

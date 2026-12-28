@@ -27,26 +27,37 @@ async function fromMirror(latestInDb: number): Promise<DrawRow[]> {
 }
 
 // 2) 미러가 아직 갱신되지 않았으면 동행복권 회차 조회로 다음 회차를 직접 받아 본다.
-async function fromOfficial(drawNo: number): Promise<DrawRow | null> {
+// (예전 주소 common.do?method=getLottoNumber 는 2026년 개편 뒤로 JSON을 주지 않는다)
+async function fromOfficial(drawNo: number): Promise<{ row: DrawRow | null; note?: string }> {
   try {
-    const res = await fetch(`https://www.dhlottery.co.kr/common.do?method=getLottoNumber&drwNo=${drawNo}`, {
-      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
+    const res = await fetch(`https://www.dhlottery.co.kr/lt645/selectPstLt645Info.do?srchLtEpsd=${drawNo}`, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+        Referer: 'https://www.dhlottery.co.kr/lt645/result',
+        'X-Requested-With': 'XMLHttpRequest',
+      },
       cache: 'no-store',
       signal: AbortSignal.timeout(10000),
     });
-    if (!res.ok) return null;
-    const j = await res.json().catch(() => null);
-    if (!j || j.returnValue !== 'success') return null;
-    const numbers = [j.drwtNo1, j.drwtNo2, j.drwtNo3, j.drwtNo4, j.drwtNo5, j.drwtNo6].map(Number);
-    if (numbers.some((n) => !n) || !j.bnusNo || !j.drwNoDate) return null;
+    if (!res.ok) return { row: null, note: `동행복권 응답 ${res.status}` };
+    const json = await res.json();
+    const d = (json?.data?.list ?? []).find((x: { ltEpsd?: number }) => Number(x.ltEpsd) === drawNo);
+    if (!d) return { row: null }; // 아직 추첨 전이거나 결과가 올라오지 않음
+    const numbers = [d.tm1WnNo, d.tm2WnNo, d.tm3WnNo, d.tm4WnNo, d.tm5WnNo, d.tm6WnNo].map(Number);
+    const bonus = Number(d.bnsWnNo);
+    const date = String(d.ltRflYmd ?? '');
+    const valid = [...numbers, bonus].every((n) => Number.isInteger(n) && n >= 1 && n <= 45) && new Set([...numbers, bonus]).size === 7;
+    if (!valid || !/^\d{8}$/.test(date)) return { row: null, note: '동행복권 응답 형식이 달라졌어요.' };
     return {
-      draw_no: Number(j.drwNo) || drawNo,
-      draw_date: String(j.drwNoDate).slice(0, 10),
-      numbers: numbers.sort((a, b) => a - b),
-      bonus_no: Number(j.bnusNo),
+      row: {
+        draw_no: drawNo,
+        draw_date: `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6)}`,
+        numbers: numbers.sort((a, b) => a - b),
+        bonus_no: bonus,
+      },
     };
-  } catch {
-    return null;
+  } catch (e) {
+    return { row: null, note: `동행복권 연결 실패: ${e instanceof Error ? e.message : e}` };
   }
 }
 
@@ -71,7 +82,8 @@ export async function syncNewDraws(supabase: Db): Promise<{ latestInDb: number; 
 
   if (rows.length === 0 && latestInDb > 0) {
     for (let n = latestInDb + 1; n <= latestInDb + 3; n++) {
-      const row = await fromOfficial(n);
+      const { row, note } = await fromOfficial(n);
+      if (note) notes.push(note);
       if (!row) break;
       rows.push(row);
     }

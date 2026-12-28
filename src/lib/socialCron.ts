@@ -12,6 +12,7 @@ import { VideoNotReadyError } from './videoWait';
 // 일요일(당첨번호)·수요일(재미 통계) 글을 스레드와 인스타에 함께 올린다.
 // ?dry=1 : 올리지 않고 미리 보기 / ?force=1 : 이미 올렸어도 다시 / ?only=threads|instagram
 // 일요일 글은 이번 회차 영상(reel/ 폴더, GitHub Actions가 새벽에 만듦)이 있으면 영상으로, 없으면 사진·글로 올린다.
+// 일요일 글은 하루에 여러 번 시도한다. 영상이 아직이면 다음 시도로 미루고, 마지막 시도(?final=1)에서는 사진·글로라도 올린다.
 // 중복 게시는 social_posts 표(플랫폼·종류·회차)로 막는다.
 
 const LABEL: Record<SocialKind, string> = { result: '일요일 당첨번호', stats: '수요일 통계' };
@@ -40,6 +41,8 @@ export async function runSocialPost(request: Request, kind: SocialKind) {
   const dry = params.get('dry') === '1';
   const force = params.get('force') === '1';
   const only = params.get('only');
+  const willRetry = kind === 'result' && params.get('final') !== '1';
+  const retryNote = willRetry ? '\n잠시 뒤 자동으로 다시 시도해요.' : '';
   const platforms: Platform[] = only === 'threads' || only === 'instagram' ? [only] : ['threads', 'instagram'];
 
   const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
@@ -67,7 +70,7 @@ export async function runSocialPost(request: Request, kind: SocialKind) {
   } catch (err) {
     const message = err instanceof Error ? err.message : '데이터 오류';
     console.error(`[${kind}-post] 실패:`, message);
-    if (!dry) await notifyTelegram(`[로또 사이트] ${LABEL[kind]} 자동 게시 실패: ${message}`);
+    if (!dry) await notifyTelegram(`[로또 사이트] ${LABEL[kind]} 자동 게시 실패: ${message}${retryNote}`);
     return NextResponse.json({ ok: false, error: message }, { status: 500 });
   }
 
@@ -84,6 +87,11 @@ export async function runSocialPost(request: Request, kind: SocialKind) {
         return { platform: p, length: post.text.length, imageUrl: `${SITE_URL}${post.imagePath}`, ...post };
       }),
     });
+  }
+
+  if (kind === 'result' && !videoUrl && willRetry && !force) {
+    console.warn(`[${kind}-post] ${draws[0].draw_no}회 영상이 아직 없어 다음 시도로 미뤄요.`);
+    return NextResponse.json({ ok: true, waiting: `${draws[0].draw_no}회 영상` });
   }
 
   const results: Record<string, unknown> = {};
@@ -147,9 +155,11 @@ export async function runSocialPost(request: Request, kind: SocialKind) {
         );
       }
 
-      await supabase
-        .from('social_posts')
-        .upsert({ platform, kind, ref: post.ref, post_id: postId, posted_at: new Date().toISOString() });
+      // 기록이 없으면 다음 시도 때 같은 글이 또 올라가므로, 저장에 실패하면 한 번 더 해 보고 알린다.
+      const record = { platform, kind, ref: post.ref, post_id: postId, posted_at: new Date().toISOString() };
+      let saved = await supabase.from('social_posts').upsert(record);
+      if (saved.error) saved = await supabase.from('social_posts').upsert(record);
+      if (saved.error) await notifyTelegram(`[로또 사이트] ${platform} 게시 기록 저장 실패 (중복 게시 주의): ${saved.error.message}`);
       results[platform] = postId;
       if (kind === 'result' && !videoUrl) notes.push(`${platform}: 이번 회차 영상이 없음`);
     } catch (err) {
@@ -165,7 +175,7 @@ export async function runSocialPost(request: Request, kind: SocialKind) {
   }
   if (errors.length > 0) {
     console.error(`[${kind}-post] 실패:`, errors.join(' | '));
-    await notifyTelegram(`[로또 사이트] ${LABEL[kind]} 자동 게시 실패\n${errors.join('\n')}`);
+    await notifyTelegram(`[로또 사이트] ${LABEL[kind]} 자동 게시 실패\n${errors.join('\n')}${retryNote}`);
     return NextResponse.json({ ok: false, results }, { status: 500 });
   }
   return NextResponse.json({ ok: true, results });
