@@ -1,6 +1,7 @@
 #!/bin/bash
-# npm ci && pip install numpy && bash build.sh  (data.json 필요) -> out/1.mp4, out/2.jpg ~ out/5.jpg
+# npm ci && pip install numpy && bash build.sh  (data.json 필요) -> out/1.mp4, out/2.jpg부터
 set -e; cd "$(dirname "$0")"
+rm -rf out
 python3 audio.py
 node render.mjs cards
 node render.mjs video

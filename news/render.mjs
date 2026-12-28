@@ -1,4 +1,4 @@
-// node render.mjs cards            -> out/2.jpg~5.jpg (이슈 3장 + 로또 1장)
+// node render.mjs cards            -> out/2.jpg부터 (이슈 카드들 + 로또 1장)
 // node render.mjs video            -> frames/*.jpg
 // node render.mjs still 0,1.9,3    -> out/still-*.jpg
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module';
@@ -27,6 +27,6 @@ if (mode === 'video') {
 } else {
   const p = await open();
   if (mode === 'still') for (const t of arg.split(',')) save(`out/still-${t}.jpg`, await p.evaluate((t) => frame(t), +t));
-  else for (let i = 0; i < 4; i++) save(`out/${i + 2}.jpg`, await p.evaluate((i) => card(i), i));
+  else for (let i = 0, n = await p.evaluate('CARDS'); i < n; i++) save(`out/${i + 2}.jpg`, await p.evaluate((i) => card(i), i));
 }
 await br.close(); srv.close();

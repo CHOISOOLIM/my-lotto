@@ -4,12 +4,12 @@ import { fetchAllDraws } from '@/lib/supabaseData';
 import { computeHotStats, RECENT_COUNT } from '@/lib/hotNumbers';
 import { SITE_NAME } from '@/lib/site';
 import { buildDrawStory } from '@/lib/drawStory';
-import { computeStats, statsTopicFor } from '@/lib/socialPosts';
+import { computeStats, statsTopicFor, type StatsTopic } from '@/lib/socialPosts';
 import type { DrawRecord } from '@/lib/lottoEngine';
 
 // 매주 SNS(인스타)에 올릴 번호 이미지 (1080x1350 JPEG). 인스타는 JPEG만 받는다.
 // ?draw=1254 : 그 회차까지의 데이터로 그림 (없으면 최신 회차)
-// ?type=weekly(기본, 금요일) | result(일요일 당첨번호) | stats(수요일 재미 통계)
+// ?type=weekly(기본, 금요일) | result(일요일 당첨번호) | stats(수요일 재미 통계, &topic=을 주면 그 주제로)
 
 const W = 1080;
 const H = 1350;
@@ -157,9 +157,9 @@ function result(all: DrawRecord[]): { node: React.ReactElement; text: string } {
   return { node, text: Object.values(t).join('') + story };
 }
 
-function stats(all: DrawRecord[]): { node: React.ReactElement; text: string } {
-  const s = computeStats(all, statsTopicFor(all[0].draw_no + 1));
-  const top = '수요일 재미 통계';
+function stats(all: DrawRecord[], topic?: StatsTopic): { node: React.ReactElement; text: string } {
+  const s = computeStats(all, topic ?? statsTopicFor(all[0].draw_no + 1));
+  const top = topic ? '오늘의 재미 통계' : '수요일 재미 통계';
   const node = (
     <Frame>
       <div style={{ fontSize: 40, color: '#fbbf24', marginBottom: 40 }}>{top}</div>
@@ -194,10 +194,11 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const want = Number(params.get('draw')) || Infinity;
   const type = params.get('type') ?? 'weekly';
+  const topic = (['cold', 'oddEven', 'range'] as const).find((t) => t === params.get('topic'));
   const all = (await fetchAllDraws()).filter((d) => d.draw_no <= want);
   if (all.length === 0) return new Response('no data', { status: 404 });
 
-  const { node, text } = type === 'result' ? result(all) : type === 'stats' ? stats(all) : weekly(all);
+  const { node, text } = type === 'result' ? result(all) : type === 'stats' ? stats(all, topic) : weekly(all);
   const font = await loadFont(text + NOTE + SITE_NAME + '0123456789회번·+.~:');
 
   const png = new ImageResponse(node, {

@@ -1,5 +1,5 @@
 // "어제의 숫자" 카드뉴스. 이슈마다 숫자 하나를 로또 공에 담는다.
-// frame(t): 표지 영상의 t초 그림 / card(i): i번째 장(0~2 이슈, 3 로또)의 그림. 둘 다 JPEG(base64)를 돌려준다.
+// frame(t): 표지 영상의 t초 그림 / card(i): i번째 장(이슈들, 마지막은 로또)의 그림. 둘 다 JPEG(base64)를 돌려준다.
 const W = 1080, H = 1350, M = 84;
 const c = document.getElementById('c'), g = c.getContext('2d');
 const INK = '#14161b', PAPER = '#ffffff';
@@ -9,11 +9,15 @@ const TONES = [
   { bg: '#69c8f2', ball: '#a5e0fa', ink: INK },
   { bg: '#ff7467', ball: '#ffa99f', ink: INK },
 ];
-const COVER = [[275, 610, 215], [748, 640, 245], [420, 1070, 240]];
-const INTRO = 1.8, EACH = 3, OUTRO = 1.8;
-export const DUR = INTRO + EACH * 3 + OUTRO;
-
+const COVER3 = [[275, 610, 215], [748, 640, 245], [420, 1070, 240]];
+const COVER2 = [[340, 610, 262], [700, 1010, 268]];
 const D = await (await fetch('data.json')).json();
+const N = D.issues.length; // 2개 또는 3개
+const COVER = N === 2 ? COVER2 : COVER3;
+const INTRO = 1.8, EACH = 3, OUTRO = 1.8;
+export const DUR = INTRO + EACH * N + OUTRO;
+
+
 for (const w of [900, 700, 500]) await document.fonts.load(`${w} 40px P`, '가A1');
 const day = new Date(`${D.date}T00:00:00Z`);
 const dateText = `${day.getUTCMonth() + 1}월 ${day.getUTCDate()}일 ${'일월화수목금토'[day.getUTCDay()]}요일`;
@@ -118,9 +122,9 @@ function cover(t, hide = -1, end = 0) {
     const yy = y + Math.sin(t * 3.49 + i * 2.1) * 9 - Math.sin(i * 2.1) * 9;
     sphere(x, yy, r, { ball: TONES[i].bg }); numberIn(x, yy, r, D.issues[i].number, D.issues[i].unit, INK);
   });
-  const first = end < 0.5, a = Math.abs(1 - end * 2); g.globalAlpha = end ? a : 1;
-  if (first) { text(dateText, 712, 1112, 700, 38, PAPER); text('많이 이야기된', 712, 1172, 700, 38, PAPER); text('세 가지', 712, 1224, 700, 38, PAPER); }
-  else { text('옆으로 넘기면', 712, 1112, 700, 38, PAPER); text('자세히 볼 수', 712, 1164, 700, 38, PAPER); text('있어요', 712, 1216, 700, 38, PAPER); }
+  const TX = N === 2 ? M : 712, first = end < 0.5, a = Math.abs(1 - end * 2); g.globalAlpha = end ? a : 1;
+  if (first) { text(dateText, TX, 1112, 700, 38, PAPER); text('많이 이야기된', TX, 1172, 700, 38, PAPER); text(N === 2 ? '두 가지' : '세 가지', TX, 1224, 700, 38, PAPER); }
+  else { text('옆으로 넘기면', TX, 1112, 700, 38, PAPER); text('자세히 볼 수', TX, 1164, 700, 38, PAPER); text('있어요', TX, 1216, 700, 38, PAPER); }
   g.globalAlpha = 1;
 }
 // 공이 커지면서 다음 장면으로 바뀐다
@@ -129,38 +133,49 @@ function iris(x, y, r, p, draw) {
 }
 const LOTTO_COL = (n) => (n <= 10 ? '#fbc400' : n <= 20 ? '#69c8f2' : n <= 30 ? '#ff7467' : n <= 40 ? '#b9bec8' : '#b0d840');
 function lotto() {
-  const d = D.lotto, nums = [...d.numbers].sort((a, b) => a - b);
+  const d = D.lotto;
   g.fillStyle = INK; g.fillRect(0, 0, W, H);
-  text('그리고 로또', M, 142, 700, 44, PAPER); text(`${d.drawNo}회`, M, 200, 700, 44, PAPER);
-  const r = 142;
-  nums.forEach((n, i) => {
-    const x = M + r + (i % 3) * (r * 2 + 30), y = 410 + Math.floor(i / 3) * (r * 2 + 26);
-    sphere(x, y, r, { ball: LOTTO_COL(n) }); text(String(n), x, y + 47, 900, 132, INK, 'center');
-  });
+  text('그리고 로또', M, 142, 700, 44, PAPER); text(d.kicker, M, 200, 700, 44, PAPER);
+  if (d.type === 'balls') {
+    const r = 142;
+    [...d.numbers].sort((a, b) => a - b).forEach((n, i) => {
+      const x = M + r + (i % 3) * (r * 2 + 30), y = 410 + Math.floor(i / 3) * (r * 2 + 26);
+      sphere(x, y, r, { ball: LOTTO_COL(n) }); text(String(n), x, y + 47, 900, 132, INK, 'center');
+    });
+    text(`보너스 ${d.bonus}`, W - M, 200, 700, 44, PAPER, 'right');
+  } else {
+    const h = Math.min(150, 590 / d.rows.length), top = Math.max(...d.rows.map((x) => parseFloat(x.value)));
+    d.rows.forEach((row, i) => {
+      const y = 262 + h * i + h / 2, r = 52; let x = M;
+      if (/^\d+번$/.test(row.label) && row.ball) {
+        sphere(M + r, y, r, { ball: LOTTO_COL(row.ball) }); text(String(row.ball), M + r, y + 18, 900, 50, INK, 'center');
+      } else text(row.label, x, y + 20, 900, 58, PAPER);
+      text(row.value, W - M, y + 20, 900, 58, parseFloat(row.value) === top ? '#fbc400' : PAPER, 'right');
+    });
+  }
   let s = 82; font(900, s); let l = wrap(d.headline, W - M * 2);
   while (l.length > 1 && s > 62) { s -= 2; font(900, s); l = wrap(d.headline, W - M * 2); }
   let y = 962; for (const k of l) { text(k, M, y, 900, s, PAPER); y += s * 1.2; }
   font(500, 41); y -= 8; for (const k of wrap(d.body, W - M * 2, false)) { text(k, M, y, 500, 41, '#d5d9e2'); y += 60; }
   g.fillStyle = '#fbc400'; g.fillRect(M, 1196, W - M * 2, 3);
   text('회차별 통계는 프로필 링크에서', M, 1252, 700, 38, '#fbc400');
-  text(`보너스 ${d.bonus}`, W - M, 200, 700, 44, PAPER, 'right');
   text('재미로 보는 통계예요. 번호마다 당첨 확률은 같아요.', M, H - 50, 500, 29, '#b9bec8');
 }
 const shot = () => c.toDataURL('image/jpeg', 0.95).split(',')[1];
-window.card = (i) => { if (i < 3) issue(i, 9, true); else lotto(); return shot(); };
+window.card = (i) => { if (i < N) issue(i, 9, true); else lotto(); return shot(); };
 window.frame = (t) => {
   const X = 0.55;
   if (t < INTRO) cover(t);
-  else if (t < INTRO + EACH * 3) {
+  else if (t < INTRO + EACH * N) {
     const i = Math.floor((t - INTRO) / EACH), u = t - INTRO - i * EACH;
     if (u < X) {
       if (i === 0) { cover(t); iris(...COVER[0], inOut(u / X), () => issue(0, u, false)); }
       else { issue(i - 1, EACH + u, false); iris(...BALL, inOut(u / X), () => issue(i, u, false)); if (u < 0.02) issue(i - 1, EACH + u, false); }
     } else issue(i, u, false);
   } else {
-    const u = t - INTRO - EACH * 3;
-    if (u < X) { issue(2, EACH + u, false); iris(540, 1350, 0, inOut(u / X), () => cover(0, -1, 1)); } else cover(u - X, -1, 1);
+    const u = t - INTRO - EACH * N;
+    if (u < X) { issue(N - 1, EACH + u, false); iris(540, 1350, 0, inOut(u / X), () => cover(0, -1, 1)); } else cover(u - X, -1, 1);
   }
   return shot();
 };
-window.DUR = DUR; window.ready = true;
+window.DUR = DUR; window.CARDS = N + 1; window.ready = true;
