@@ -14,6 +14,7 @@ import type { Platform } from '@/lib/socialPosts';
 export const maxDuration = 300;
 
 const KIND = 'daily';
+const START = '2026-12-29'; // 첫 게시일. 이전 날짜의 시험 자료는 올리지 않는다
 
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
@@ -37,6 +38,7 @@ export async function GET(request: Request) {
       posts: platforms.map((p) => ({ platform: p, news: news && buildNewsText(news, p), fallback: buildFallback(draws, date, p) })),
     });
   }
+  if (date < START) return NextResponse.json({ ok: true, waiting: START });
   if (!news && !final) {
     console.warn(`[daily-post] ${date} 카드가 아직 없어 다음 시도로 미뤄요.`);
     return NextResponse.json({ ok: true, waiting: date });
