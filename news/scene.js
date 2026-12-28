@@ -55,12 +55,12 @@ function sphere(x, y, r, tone) {
 }
 // 공 안에 숫자+단위를 꽉 차게
 function numberIn(x, y, r, num, unit, color, alpha = 1) {
-  font(900, 100); const nw = g.measureText(num).width; font(900, 42); const uw = g.measureText(unit).width + 6;
+  font(900, 100); const nw = g.measureText(num).width; font(900, 42); const uw = unit ? g.measureText(unit).width + 6 : 0;
   const k = Math.min((r * 1.56) / (nw + uw), (r * 0.9) / 74), left = x - ((nw + uw) * k) / 2, base = y + 36 * k;
   g.globalAlpha = alpha; text(num, left, base, 900, 100 * k, color); text(unit, left + (nw + 6) * k, base, 900, 42 * k, color); g.globalAlpha = 1;
 }
 function countUp(num, p) {
-  if (p >= 1) return num;
+  if (p >= 1 || num.includes(':')) return num;
   const v = parseFloat(num.replace(/,/g, '')); if (Number.isNaN(v)) return num;
   const dec = (num.split('.')[1] || '').length;
   return (v * p).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec, useGrouping: num.includes(',') });

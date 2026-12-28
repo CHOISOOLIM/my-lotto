@@ -128,7 +128,7 @@ const NOTE = '재미로 보는 통계예요. 번호마다 당첨 확률은 같�
 
 export function buildNewsText(d: NewsData, platform: Platform): string {
   const count = d.issues.length === 2 ? '둘' : '셋';
-  const lines = d.issues.map((i) => `${i.number}${i.unit}: ${i.short}`);
+  const lines = d.issues.map((i) => `${i.number.includes(':') ? i.number.replace(':', '시 ') + '분' : i.number + i.unit}: ${i.short}`);
   if (platform === 'instagram') {
     const sources = d.issues.map((i) => i.sources.join(', ')).join(' / ');
     return [

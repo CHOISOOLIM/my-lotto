@@ -11,9 +11,11 @@ str(d.question, 'question', 45);
 no(!Array.isArray(d.issues) || d.issues.length < 2 || d.issues.length > 3, 'issues: 2개 또는 3개여야 함');
 for (const [i, x] of (d.issues || []).entries()) {
   const n = `이슈 ${i + 1}`;
-  no(!/^\d{1,3}(,\d{3})*(\.\d+)?$|^\d{1,4}(\.\d+)?$/.test(x.number || ''), `${n} number: 숫자만 (예: 6, 5.7, 10,700)`);
+  const time = /^\d{1,2}:\d{2}$/.test(x.number || ''); // 시각은 7:26처럼 쓰고 unit은 빈 칸
+  no(!time && !/^\d{1,3}(,\d{3})*(\.\d+)?$|^\d{1,4}(\.\d+)?$/.test(x.number || ''), `${n} number: 숫자만 (예: 6, 5.7, 10,700, 시각은 7:26)`);
   no((x.number || '').length > 7, `${n} number: 7자까지`);
-  str(x.unit, `${n} unit`, 3); str(x.headline, `${n} headline`, 34); str(x.body, `${n} body`, 95); str(x.short, `${n} short`, 60);
+  if (time) no(x.unit !== '', `${n} unit: 시각이면 빈 칸("")이어야 함`); else str(x.unit, `${n} unit`, 3);
+  str(x.headline, `${n} headline`, 34); str(x.body, `${n} body`, 95); str(x.short, `${n} short`, 60);
   no(!['confetti', 'snow', 'rise', 'none'].includes(x.motif), `${n} motif: confetti, snow, rise, none 중 하나`);
   no(!Array.isArray(x.sources) || x.sources.length < 2 || x.sources.length > 3, `${n} sources: 언론사·기관 이름 2~3개`);
   no(!Array.isArray(x.urls) || new Set(x.urls.map((u) => { try { return new URL(u).hostname; } catch { return ''; } }).filter(Boolean)).size < 2, `${n} urls: 서로 다른 사이트 주소 2개 이상`);
