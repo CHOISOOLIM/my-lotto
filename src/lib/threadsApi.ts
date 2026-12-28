@@ -159,6 +159,54 @@ export async function publishVideo(auth: ThreadsAuthRow, text: string, videoUrl:
   return String(pub.id);
 }
 
+// 사진·영상 2~20개를 한 글로 묶어 올린다. 준비 단계에서 실패하면 VideoNotReadyError를 던진다.
+export async function publishCarousel(
+  auth: ThreadsAuthRow,
+  text: string,
+  items: { type: 'image' | 'video'; url: string }[]
+): Promise<string> {
+  const uid = await userId(auth);
+  const create = async (fields: Record<string, string>) =>
+    String(
+      (
+        await call(`${GRAPH}/${VERSION}/${uid}/threads`, {
+          method: 'POST',
+          body: new URLSearchParams({ ...fields, access_token: auth.access_token }),
+        })
+      ).id
+    );
+  const ready = (id: string) =>
+    waitForVideo(async () => {
+      const s = await call(
+        `${GRAPH}/${VERSION}/${id}?${new URLSearchParams({ fields: 'status,error_message', access_token: auth.access_token })}`
+      );
+      return { state: s.status, detail: s.error_message };
+    });
+  let creationId: string;
+  try {
+    const children = await Promise.all(
+      items.map((it) =>
+        create(
+          it.type === 'video'
+            ? { media_type: 'VIDEO', video_url: it.url, is_carousel_item: 'true' }
+            : { media_type: 'IMAGE', image_url: it.url, is_carousel_item: 'true' }
+        )
+      )
+    );
+    await Promise.all(children.map(ready));
+    creationId = await create({ media_type: 'CAROUSEL', children: children.join(','), text });
+    await ready(creationId);
+  } catch (err) {
+    throw new VideoNotReadyError(err instanceof Error ? err.message : '게시물 준비 실패');
+  }
+
+  const pub = await call(`${GRAPH}/${VERSION}/${uid}/threads_publish`, {
+    method: 'POST',
+    body: new URLSearchParams({ creation_id: creationId, access_token: auth.access_token }),
+  });
+  return String(pub.id);
+}
+
 // 저장된 토큰으로 실패하면, Vercel 환경변수 THREADS_ACCESS_TOKEN에 새 토큰이 들어 있는지 보고
 // 다르면 그 토큰으로 바꿔 저장한 뒤 한 번 더 시도한다.
 // (토큰이 만료됐을 때 Vercel에 새 토큰만 넣고 다시 배포하면 자동 게시가 되살아나게 하기 위함)
