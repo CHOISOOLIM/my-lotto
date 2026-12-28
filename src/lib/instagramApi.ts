@@ -163,3 +163,48 @@ export async function publishInstagramReel(
   });
   return String(pub.id);
 }
+
+export interface CarouselItem {
+  type: 'image' | 'video';
+  url: string; // 공개 주소 (사진은 JPEG만)
+}
+
+// 사진·영상 2~10개를 한 게시물로 묶어 올린다. 모두 첫 장의 비율로 잘리므로 크기를 맞춰 둬야 한다.
+// 준비 단계에서 실패하면 VideoNotReadyError를 던진다 (아직 게시 전이라 다른 글로 대신 올려도 안전).
+export async function publishInstagramCarousel(auth: InstagramAuthRow, items: CarouselItem[], caption: string): Promise<string> {
+  const uid = auth.ig_user_id;
+  if (!uid) throw new Error('인스타 계정 id가 없습니다.');
+  const host = hostFor(auth.access_token);
+  const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.access_token}` };
+  const create = async (body: object) =>
+    String((await call(`${host}/${VERSION}/${uid}/media`, { method: 'POST', headers, body: JSON.stringify(body) })).id);
+  const ready = (id: string) =>
+    waitForVideo(async () => {
+      const s = await call(`${host}/${VERSION}/${id}?fields=status_code,status`, { headers });
+      return { state: s.status_code, detail: s.status };
+    });
+  let creationId: string;
+  try {
+    const children = await Promise.all(
+      items.map((it) =>
+        create(
+          it.type === 'video'
+            ? { media_type: 'VIDEO', video_url: it.url, is_carousel_item: true }
+            : { image_url: it.url, is_carousel_item: true }
+        )
+      )
+    );
+    await Promise.all(children.map(ready));
+    creationId = await create({ media_type: 'CAROUSEL', children: children.join(','), caption });
+    await ready(creationId);
+  } catch (err) {
+    throw new VideoNotReadyError(err instanceof Error ? err.message : '게시물 준비 실패');
+  }
+
+  const pub = await call(`${host}/${VERSION}/${uid}/media_publish`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ creation_id: creationId }),
+  });
+  return String(pub.id);
+}

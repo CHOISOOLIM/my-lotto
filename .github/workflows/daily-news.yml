@@ -1,0 +1,74 @@
+name: 매일 카드뉴스 만들기
+
+# 매일 아침 예약 작업이 claude/daily-news 브랜치에 news-data/날짜.json을 넣으면,
+# 영상 1개와 카드들을 만들어 Releases(news-날짜)에 보관한다. 낮 12시쯤 daily-post 크론이 올린다.
+on:
+  push:
+    branches: [claude/daily-news]
+    paths: ['news-data/**']
+  pull_request:
+    paths: ['news/**', '.github/workflows/daily-news.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-news-${{ github.ref }}
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  SITE: https://my-lotto-iota.vercel.app
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: write # Releases에 저장
+    steps:
+      # 만드는 도구는 항상 main의 것을 쓰고, 브랜치에서는 자료(json)만 가져온다
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'push' && 'main' || '' }}
+      - uses: actions/checkout@v4
+        if: github.event_name == 'push'
+        with:
+          path: data-branch
+      - name: 자료 확인
+        id: data
+        run: |
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            cp news/data.sample.json news/data.json
+          else
+            src=$(ls data-branch/news-data/????-??-??.json | sort | tail -1)
+            node news/validate.mjs "$src"
+            date=$(jq -er .postDate "$src")
+            test "$(basename "$src" .json)" = "$date"
+            curl -fsS --retry 5 --retry-delay 20 --retry-all-errors "$SITE/api/news/lotto?date=$date" -o lotto.json
+            jq -e '.headline' lotto.json >/dev/null
+            jq --slurpfile l lotto.json '.lotto = $l[0]' "$src" > news/data.json
+            echo "date=$date" >> "$GITHUB_OUTPUT"
+          fi
+          node news/validate.mjs news/data.json
+      - name: 영상과 카드 만들기
+        run: |
+          cd news && npm ci
+          npx playwright install --with-deps chromium
+          command -v ffmpeg >/dev/null || sudo apt-get install -y -qq ffmpeg
+          pip install --quiet --break-system-packages numpy
+          bash build.sh
+          ffprobe -v error -show_entries stream=codec_name,width,height,duration -of compact out/1.mp4
+      - name: 시험본 보관 (PR)
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: news
+          path: news/out
+      - name: 저장
+        if: github.event_name == 'push'
+        run: |
+          tag="news-${{ steps.data.outputs.date }}"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --target main --title "카드뉴스 ${{ steps.data.outputs.date }}" --notes "자동으로 만든 카드뉴스입니다." --latest=false
+          gh release upload "$tag" news/out/*.mp4 news/out/*.jpg --clobber
+          gh release upload "$tag" news/data.json --clobber # 맨 마지막: 이 파일이 있으면 준비 완료

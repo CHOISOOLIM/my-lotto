@@ -16,14 +16,6 @@
       "schedule": "0 4 * * 1"
     },
     {
-      "path": "/api/cron/threads-post",
-      "schedule": "0 8 * * 5"
-    },
-    {
-      "path": "/api/cron/instagram-post",
-      "schedule": "0 8 * * 5"
-    },
-    {
       "path": "/api/cron/sunday-post",
       "schedule": "0 0 * * 0"
     },
@@ -40,12 +32,25 @@
       "schedule": "0 5 * * 1"
     },
     {
-      "path": "/api/cron/midweek-post",
-      "schedule": "0 3 * * 3"
+      "path": "/api/cron/daily-post",
+      "schedule": "0 3 * * 1-6"
+    },
+    {
+      "path": "/api/cron/daily-post",
+      "schedule": "0 5 * * 1-6"
+    },
+    {
+      "path": "/api/cron/daily-post?final=1",
+      "schedule": "0 9 * * 1-6"
     },
     {
       "path": "/api/cron/token-check",
       "schedule": "0 7 * * *"
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "claude/daily-news": false
+    }
+  }
 }
