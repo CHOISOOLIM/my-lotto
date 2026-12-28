@@ -1,0 +1,47 @@
+{
+  "date": "2026-12-28",
+  "postDate": "2026-12-29",
+  "question": "새해 첫 해, 어디서 볼 계획이에요? 이불 속도 좋아요",
+  "issues": [
+    {
+      "number": "7:26",
+      "unit": "",
+      "motif": "rise",
+      "headline": "새해 첫 해는 독도에서\n가장 먼저 떠요",
+      "body": "육지에서는 울산 간절곶과 방어진이 7시 31분으로 가장 빨라요. 서울은 7시 47분이라 독도보다 21분 늦게 해를 만나요.",
+      "sources": ["서울경제", "아주경제"],
+      "short": "1월 1일 아침, 독도에 새해 첫 해가 뜨는 시각",
+      "urls": [
+        "https://m.sedaily.com/article/20131466",
+        "https://www.ajunews.com/view/20261228131215732"
+      ]
+    },
+    {
+      "number": "461",
+      "unit": "개",
+      "motif": "confetti",
+      "headline": "배구 황연주,\n31일 수원에서 은퇴식",
+      "body": "V리그 여자부에서 서브 득점이 가장 많은 선수예요. 22시즌 동안 510경기에 나와 5,868점을 올렸고, 올해 마지막 날 팬들과 인사해요.",
+      "sources": ["SPOTV뉴스", "MK스포츠", "STN뉴스"],
+      "short": "31일 은퇴식을 여는 배구 황연주 님의 통산 서브 득점, 여자부 1위",
+      "urls": [
+        "https://www.spotvnews.co.kr/news/articleView.html?idxno=1027230",
+        "https://www.mksports.co.kr/news/sports/12244415",
+        "https://www.stnsports.co.kr/news/articleView.html?idxno=316782"
+      ]
+    },
+    {
+      "number": "8.1",
+      "unit": "%",
+      "motif": "confetti",
+      "headline": "김우빈의 야구 드라마 '기프트',\n시청률 새 기록",
+      "body": "일요일에 방송된 8회가 지금까지 중 가장 높은 시청률을 냈어요. 벤치에 있던 선수 임채환이 팀 승리에 힘을 보탠 회차였어요.",
+      "sources": ["뉴스엔", "스타뉴스"],
+      "short": "tvN 드라마 '기프트' 8회 전국 시청률, 자체 최고 기록",
+      "urls": [
+        "https://www.newsen.com/news_view.php?uid=202612280808522410",
+        "https://www.starnewskorea.com/star/2026/12/28/2026122808432872006"
+      ]
+    }
+  ]
+}
