@@ -4,7 +4,7 @@
 export class VideoNotReadyError extends Error {}
 
 const STEP = 5_000;
-const LIMIT = 80_000;
+const LIMIT = 110_000; // 묶음 게시는 두 번 기다리므로 함수 제한(300초) 안에 들도록
 
 export async function waitForVideo(check: () => Promise<{ state?: string; detail?: string }>): Promise<void> {
   for (let waited = 0; waited < LIMIT; waited += STEP) {
