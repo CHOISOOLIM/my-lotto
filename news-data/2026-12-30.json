@@ -1,0 +1,47 @@
+{
+  "date": "2026-12-29",
+  "postDate": "2026-12-30",
+  "question": "내일 밤부터 추워진대요. 겨울 필수템 하나만 고른다면?",
+  "issues": [
+    {
+      "number": "5",
+      "unit": "관왕",
+      "motif": "confetti",
+      "headline": "배구 여제 김연경,\nMBC 연예대상의 대상",
+      "body": "어젯밤 '신인감독 김연경2'가 대상까지 다섯 개의 상을 받았어요. 여성 운동선수 출신으로는 첫 대상이고, 신인상을 받은 지 1년 만이에요.",
+      "sources": ["헤럴드경제", "제민일보", "이투데이"],
+      "short": "대상 김연경 님과 '신인감독 김연경2' 팀이 MBC 연예대상에서 받은 상",
+      "urls": [
+        "https://biz.heraldcorp.com/article/10983501",
+        "https://www.jemin.com/news/articleView.html?idxno=856186",
+        "https://www.etoday.co.kr/news/view/2666618"
+      ]
+    },
+    {
+      "number": "19",
+      "unit": "도",
+      "motif": "snow",
+      "headline": "새해 첫날 아침 서울,\n체감온도 영하 19도 예보",
+      "body": "실제 기온도 영하 11도까지 내려갈 것으로 보여요. 하루 전인 31일에는 전국 대부분 지역에 눈이나 비 소식이 있어요.",
+      "sources": ["세계일보", "한국경제"],
+      "short": "영하로 예보된 1월 1일 아침 서울의 체감온도",
+      "urls": [
+        "https://www.segye.com/newsView/20261229508714",
+        "https://www.hankyung.com/article/2026122989087"
+      ]
+    },
+    {
+      "number": "2,608",
+      "unit": "만명",
+      "motif": "rise",
+      "headline": "내년 한국 찾을 외국인,\n역대 가장 많을 전망",
+      "body": "야놀자리서치가 어제 내놓은 예측이에요. 올해 추정치보다 311만 명 많고, 늘어나는 사람의 절반쯤은 중국인 관광객이래요.",
+      "sources": ["뉴스1", "한국경제"],
+      "short": "야놀자리서치가 내다본 2027년 방한 외국인 관광객 수",
+      "urls": [
+        "https://www.news1.kr/industry/hotel-tourism/6402060",
+        "https://hankyung.com/article/202612298468g"
+      ]
+    }
+  ]
+}
