@@ -114,6 +114,13 @@ export async function GET(request: Request) {
   const problems = done.flatMap((d) => [d.note, d.error].filter(Boolean).map((m) => `${d.platform}: ${m}`));
   if (problems.length > 0) {
     console.error('[daily-post]', problems.join(' | '));
+    // Vercel 로그는 1시간쯤 뒤 사라지므로, 오류 문구를 social_health 표에도 남긴다 (다음 token-check가 덮어쓴다)
+    for (const d of done) {
+      if (!d.error) continue;
+      await supabase
+        .from('social_health')
+        .upsert({ platform: d.platform, ok: false, detail: `게시 실패 ${date}: ${d.error}`.slice(0, 500), checked_at: new Date().toISOString() });
+    }
     await notifyTelegram(`[로또 사이트] ${date} 카드뉴스 알림\n${problems.join('\n')}`);
   }
   return NextResponse.json({ ok: !done.some((d) => d.error), done }, { status: done.some((d) => d.error) ? 500 : 200 });
