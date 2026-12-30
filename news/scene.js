@@ -20,8 +20,10 @@ export const DUR = INTRO + EACH * N + OUTRO;
 
 for (const w of [900, 700, 500]) await document.fonts.load(`${w} 40px P`, '가A1');
 // 이슈 그림. art: ["주인공", "곁들임"] (Fluent Emoji 이름). 없거나 못 읽으면 그림 없이 그린다.
-const load = (n) => new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = `art/${n}.svg`; });
-const ART = await Promise.all(D.issues.map(async (d) => (await Promise.all((d.art || []).slice(0, 2).map(load))).filter(Boolean)));
+const load = (n) => new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = n; });
+const ART = await Promise.all(D.issues.map(async (d) => (await Promise.all((d.art || []).slice(0, 2).map((n) => load(`art/${n}.svg`)))).filter(Boolean)));
+// 이슈 사진. 있으면 카드 위쪽을 채우고, 없으면 그림(art)이나 숫자 공만으로 그린다.
+const PHOTO = await Promise.all(D.issues.map((d, i) => (d.photo ? load(`photos/${i}.jpg`) : null)));
 const day = new Date(`${D.date}T00:00:00Z`);
 const dateText = `${day.getUTCMonth() + 1}월 ${day.getUTCDate()}일 ${'일월화수목금토'[day.getUTCDay()]}요일`;
 
@@ -69,6 +71,12 @@ function pic(im, x, y, size, rot = 0, k = 1) {
   g.shadowColor = 'rgba(20,22,27,.28)'; g.shadowBlur = 46; g.shadowOffsetY = 26;
   g.drawImage(im, -size / 2, -size / 2, size, size); g.restore();
 }
+// 사진을 (0,0,W,h) 칸에 꽉 차게. focus는 남길 중심(가로, 세로 0~1), z는 확대
+function photo(i, h, z = 1) {
+  const im = PHOTO[i], [fx, fy] = D.issues[i].photo.focus || [0.5, 0.5];
+  const k = Math.max(W / im.width, h / im.height) * z, sw = W / k, sh = h / k;
+  g.drawImage(im, (im.width - sw) * fx, (im.height - sh) * fy, sw, sh, 0, 0, W, h);
+}
 function countUp(num, p) {
   if (p >= 1 || num.includes(':')) return num;
   const v = parseFloat(num.replace(/,/g, '')); if (Number.isNaN(v)) return num;
@@ -99,15 +107,20 @@ function motif(kind, t, ink) {
   g.restore();
 }
 
-const PLAIN = [676, 432, 344], WITH_ART = [716, 356, 290];
-const ballOf = (i) => (ART[i].length ? WITH_ART : PLAIN);
+const PLAIN = [676, 432, 344], WITH_ART = [716, 356, 290], WITH_PHOTO = [772, 566, 262], PH = 742;
+const ballOf = (i) => (PHOTO[i] ? WITH_PHOTO : ART[i].length ? WITH_ART : PLAIN);
 function issue(i, t, detail) {
   const d = D.issues[i], tone = TONES[i], BALL = ballOf(i), [hero, side] = ART[i];
   g.fillStyle = tone.bg; g.fillRect(0, 0, W, H);
-  if (!detail) motif(d.motif, t, tone.ink);
+  if (PHOTO[i]) {
+    photo(i, PH, detail ? 1 : 1.02 + t * 0.02);
+    if (!detail && d.motif !== 'rise') { g.save(); g.beginPath(); g.rect(0, 0, W, PH); g.clip(); motif(d.motif, t, tone.ink); g.restore(); }
+    g.fillStyle = tone.bg; g.fillRect(0, 0, 252, 340); // 번호표
+    g.save(); g.shadowColor = 'rgba(20,22,27,.35)'; g.shadowBlur = 50; g.shadowOffsetY = 18; g.fillStyle = tone.ball; g.beginPath(); g.arc(...BALL, 0, 7); g.fill(); g.restore();
+  } else if (!detail) motif(d.motif, t, tone.ink);
   sphere(...BALL, tone);
   numberIn(...BALL, detail ? d.number : countUp(d.number, out(t / 0.9)), d.unit, tone.ink);
-  if (hero) {
+  if (hero && !PHOTO[i]) {
     const sway = detail ? 0 : Math.sin(t * 2.2) * 0.035, bob = detail ? 0 : Math.sin(t * 2.6) * 8;
     pic(side, 906, 662 - bob, 250, 0.16 - sway, detail ? 1 : back((t - 0.4) / 0.55));
     pic(hero, 300, 590 + bob, 440, -0.08 + sway, detail ? 1 : back((t - 0.15) / 0.6));
@@ -128,10 +141,17 @@ function issue(i, t, detail) {
   y += b * 0.35;
   for (const l of body) { text(l, M, y, 500, b, tone.ink); y += b * 1.48; }
   text(`출처  ${d.sources.join(', ')}`, M, H - 58, 500, 29, tone.ink);
+  if (PHOTO[i]) text(`사진  ${d.photo.by} / Pexels`, W - M, H - 58, 500, 29, tone.ink, 'right');
 }
 
 function cover(t, hide = -1, end = 0) {
   g.fillStyle = INK; g.fillRect(0, 0, W, H);
+  const bg = PHOTO.findIndex(Boolean);
+  if (bg >= 0) { // 표지 배경: 첫 사진을 어둡게
+    photo(bg, H, 1.03 + (end ? 0.05 : t * 0.02));
+    const s = g.createLinearGradient(0, 0, 0, H); s.addColorStop(0, 'rgba(20,22,27,.78)'); s.addColorStop(0.4, 'rgba(20,22,27,.42)'); s.addColorStop(1, 'rgba(20,22,27,.8)');
+    g.fillStyle = s; g.fillRect(0, 0, W, H);
+  }
   text('어제의 숫자', M - 8, 236, 900, 186, PAPER);
   COVER.forEach(([x, y, r], i) => {
     if (i === hide) return;
@@ -140,7 +160,7 @@ function cover(t, hide = -1, end = 0) {
   });
   // 그림은 공을 모두 그린 뒤 가장자리에 얹는다 (숫자를 가리지 않는 쪽)
   COVER.forEach(([x, y, r], i) => {
-    if (i === hide || !ART[i].length) return;
+    if (bg >= 0 || i === hide || !ART[i].length) return;
     const [dx, dy, rot] = (N === 2 ? [[-0.5, 0.9, -0.12], [-0.7, 0.8, -0.12]] : [[-0.42, 0.9, -0.12], [0.42, 0.9, 0.12], [-0.78, 0.74, -0.1]])[i];
     pic(ART[i][0], x + dx * r, y + dy * r + Math.sin(t * 3.49 + i * 2.1 + 0.6) * 9, r * 0.84, rot + Math.sin(t * 2.5 + i) * 0.04);
   });
