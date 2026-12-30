@@ -17,6 +17,14 @@ for (const [i, x] of (d.issues || []).entries()) {
   if (time) no(x.unit !== '', `${n} unit: 시각이면 빈 칸("")이어야 함`); else str(x.unit, `${n} unit`, 3);
   str(x.headline, `${n} headline`, 34); str(x.body, `${n} body`, 95); str(x.short, `${n} short`, 60);
   no(!['confetti', 'snow', 'rise', 'none'].includes(x.motif), `${n} motif: confetti, snow, rise, none 중 하나`);
+  no(x.art !== undefined && (!Array.isArray(x.art) || x.art.length > 2 || x.art.some((a) => !/^[a-z0-9-]{2,60}$/.test(a))), `${n} art: 그림 이름 2개까지 (예: ["trophy", "volleyball"])`);
+  if (x.photo !== undefined) {
+    const p = x.photo || {};
+    no(!/^https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\/thumb\/.+\.jpe?g$/i.test(p.url || ''), `${n} photo.url: find-photo.mjs가 알려 준 주소를 그대로 써야 함`);
+    str(p.by, `${n} photo.by`, 24);
+    no(!/^(CC0|퍼블릭 도메인|공공누리 1유형|CC BY \d\.\d)$/.test(p.license || ''), `${n} photo.license: CC0, 퍼블릭 도메인, 공공누리 1유형, CC BY 숫자 중 하나`);
+    no(!Array.isArray(p.focus) || p.focus.length !== 2 || p.focus.some((v) => typeof v !== 'number' || v < 0 || v > 1), `${n} photo.focus: 0~1 숫자 2개 (예: [0.5, 0.5])`);
+  }
   no(!Array.isArray(x.sources) || x.sources.length < 2 || x.sources.length > 3, `${n} sources: 언론사·기관 이름 2~3개`);
   no(!Array.isArray(x.urls) || new Set(x.urls.map((u) => { try { return new URL(u).hostname; } catch { return ''; } }).filter(Boolean)).size < 2, `${n} urls: 서로 다른 사이트 주소 2개 이상`);
   const all = [x.headline, x.body, x.short].join(' ');

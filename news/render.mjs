@@ -5,11 +5,35 @@ import http from 'node:http'; import fs from 'node:fs'; import path from 'node:p
 const { chromium } = createRequire(import.meta.url)('playwright');
 const T = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.woff2': 'font/woff2' };
 const root = path.dirname(new URL(import.meta.url).pathname);
-const srv = http.createServer((q, r) => fs.readFile(path.join(root, path.normalize(decodeURIComponent(q.url.split('?')[0]))), (e, b) => {
+// 이슈 그림: Microsoft Fluent Emoji (MIT). /art/이름.svg 로 내어 준다. 없는 이름이면 404이고, 그 자리는 그림 없이 그려진다.
+let icons; const art = (name) => { icons ??= JSON.parse(fs.readFileSync(path.join(root, 'node_modules/@iconify-json/fluent-emoji/icons.json'), 'utf8')); return icons.icons[name]; };
+const srv = http.createServer((q, r) => {
+  const m = q.url.match(/^\/art\/([a-z0-9-]+)\.svg$/), a = m && art(m[1]);
+  if (m && !a) { r.writeHead(404); return r.end(); }
+  if (a) { r.writeHead(200, { 'content-type': 'image/svg+xml' }); return r.end(`<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 ${a.width || 32} ${a.height || 32}">${a.body}</svg>`); }
+  send(q, r);
+}).listen(0, '127.0.0.1');
+const send = (q, r) => fs.readFile(path.join(root, path.normalize(decodeURIComponent(q.url.split('?')[0]))), (e, b) => {
   if (e) { r.writeHead(404); return r.end(); }
   r.writeHead(200, { 'content-type': T[path.extname(q.url)] || 'application/octet-stream' }); r.end(b);
-})).listen(0, '127.0.0.1');
+});
 await new Promise((r) => srv.once('listening', r));
+// 이슈 사진(photo.url, 위키미디어 공용)을 내려받아 photos/에 둔다. 못 받으면 그 이슈는 그림(art)이나 글자만으로 만든다.
+const PHOTOS = path.join(root, 'photos');
+if (!process.env.KEEP_PHOTOS) { // KEEP_PHOTOS=1: 이미 받아 둔 사진을 그대로 쓴다
+  fs.rmSync(PHOTOS, { recursive: true, force: true }); fs.mkdirSync(PHOTOS);
+  const rest = (ms) => new Promise((r) => setTimeout(r, ms));
+  for (const [i, d] of JSON.parse(fs.readFileSync(path.join(root, 'data.json'), 'utf8')).issues.entries()) {
+    for (let k = 0; d.photo && k < 3; k++) {
+      try {
+        if (!d.photo.url.startsWith('https://upload.wikimedia.org/wikipedia/commons/')) throw new Error('위키미디어 공용 주소가 아님');
+        const res = await fetch(d.photo.url, { headers: { 'user-agent': process.env.PHOTO_UA || 'card-news/1.0 (https://my-lotto-iota.vercel.app)' }, signal: AbortSignal.timeout(30000) });
+        if (!res.ok || !/^image\/jpeg/.test(res.headers.get('content-type') || '')) throw new Error(`HTTP ${res.status}`);
+        fs.writeFileSync(path.join(PHOTOS, `${i}.jpg`), Buffer.from(await res.arrayBuffer())); break;
+      } catch (e) { console.warn(`이슈 ${i + 1} 사진 받기 실패: ${e.message}`); await rest(5000 * (k + 1)); }
+    }
+  }
+}
 const br = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 const [mode, arg] = process.argv.slice(2);
 const open = async () => {

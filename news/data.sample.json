@@ -19,6 +19,10 @@
         "https://biz.heraldcorp.com/article/10980706",
         "https://www.idaegu.co.kr/news/articleView.html?idxno=569635",
         "https://www.bntnews.co.kr/article/view/bnt202612280011"
+      ],
+      "art": [
+        "trophy",
+        "microphone"
       ]
     },
     {
@@ -37,7 +41,20 @@
         "https://www.jemin.com/news/articleView.html?idxno=855577",
         "https://www.ytn.co.kr/_ln/0108_202612272106097791",
         "https://www.hankyung.com/article/2026122741681"
-      ]
+      ],
+      "art": [
+        "snowman",
+        "cloud-with-snow"
+      ],
+      "photo": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/Hyangwonjeong_(Winter%2C_2013).jpg/1920px-Hyangwonjeong_(Winter%2C_2013).jpg",
+        "by": "국가유산청",
+        "license": "공공누리 1유형",
+        "focus": [
+          0.62,
+          0.5
+        ]
+      }
     },
     {
       "number": "10,700",
@@ -55,6 +72,10 @@
         "https://www.seoullabor.or.kr/portal/bbs/selectBbs.do?bbs_code=A1006&bbs_seq=2381",
         "https://www.hankyung.com/article/2026071453917",
         "https://news.knn.co.kr/news/article_sns/1500"
+      ],
+      "art": [
+        "coin",
+        "briefcase"
       ]
     }
   ],
