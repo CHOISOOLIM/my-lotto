@@ -27,7 +27,7 @@ if (!process.env.KEEP_PHOTOS) { // KEEP_PHOTOS=1: 이미 받아 둔 사진을 �
     for (let k = 0; d.photo && k < 3; k++) {
       try {
         if (!d.photo.url.startsWith('https://upload.wikimedia.org/wikipedia/commons/')) throw new Error('위키미디어 공용 주소가 아님');
-        const res = await fetch(d.photo.url, { headers: { 'user-agent': process.env.PHOTO_UA || 'card-news/1.0' }, signal: AbortSignal.timeout(30000) });
+        const res = await fetch(d.photo.url, { headers: { 'user-agent': process.env.PHOTO_UA || 'card-news/1.0 (https://my-lotto-iota.vercel.app)' }, signal: AbortSignal.timeout(30000) });
         if (!res.ok || !/^image\/jpeg/.test(res.headers.get('content-type') || '')) throw new Error(`HTTP ${res.status}`);
         fs.writeFileSync(path.join(PHOTOS, `${i}.jpg`), Buffer.from(await res.arrayBuffer())); break;
       } catch (e) { console.warn(`이슈 ${i + 1} 사진 받기 실패: ${e.message}`); await rest(5000 * (k + 1)); }

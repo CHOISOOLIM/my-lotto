@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const UA = process.env.PHOTO_UA || 'card-news/1.0';
+const UA = process.env.PHOTO_UA || 'card-news/1.0 (https://my-lotto-iota.vercel.app)';
 const MAX = Number(process.env.PHOTO_MAX || 24);
 const [out, ...asks] = process.argv.slice(2);
 if (!out || !asks.length) throw new Error('폴더와 "Category:..." 또는 "File:..." 을 적어 주세요');
