@@ -141,7 +141,7 @@ function issue(i, t, detail) {
   y += b * 0.35;
   for (const l of body) { text(l, M, y, 500, b, tone.ink); y += b * 1.48; }
   text(`출처  ${d.sources.join(', ')}`, M, H - 58, 500, 29, tone.ink);
-  if (PHOTO[i]) text(`사진  ${d.photo.by} / Pexels`, W - M, H - 58, 500, 29, tone.ink, 'right');
+  if (PHOTO[i]) text(`사진  ${d.photo.by} (${d.photo.license})`, W - M, H - 58, 500, 29, tone.ink, 'right');
 }
 
 function cover(t, hide = -1, end = 0) {

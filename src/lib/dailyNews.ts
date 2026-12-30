@@ -14,6 +14,7 @@ export interface NewsIssue {
   body: string;
   short: string; // 글에 쓰는 한 줄 설명
   sources: string[];
+  photo?: { by: string; license: string }; // 위키미디어 공용 사진
 }
 
 export interface LottoCard {
@@ -131,6 +132,7 @@ export function buildNewsText(d: NewsData, platform: Platform): string {
   const lines = d.issues.map((i) => `${i.number.includes(':') ? i.number.replace(':', '시 ') + '분' : i.number + i.unit}: ${i.short}`);
   if (platform === 'instagram') {
     const sources = d.issues.map((i) => i.sources.join(', ')).join(' / ');
+    const photos = d.issues.flatMap((i) => (i.photo ? [`${i.photo.by} (${i.photo.license})`] : []));
     return [
       `어제의 숫자 ${count}`,
       '',
@@ -141,6 +143,7 @@ export function buildNewsText(d: NewsData, platform: Platform): string {
       d.question,
       '',
       `출처: ${sources}`,
+      ...(photos.length ? [`사진: ${photos.join(', ')}, 위키미디어 공용 (일부 잘라 씀)`] : []),
       NOTE,
       '#어제의숫자 #카드뉴스 #오늘의이슈 #로또통계',
     ].join('\n');

@@ -45,7 +45,16 @@
       "art": [
         "snowman",
         "cloud-with-snow"
-      ]
+      ],
+      "photo": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/Hyangwonjeong_(Winter%2C_2013).jpg/1920px-Hyangwonjeong_(Winter%2C_2013).jpg",
+        "by": "국가유산청",
+        "license": "공공누리 1유형",
+        "focus": [
+          0.62,
+          0.5
+        ]
+      }
     },
     {
       "number": "10,700",

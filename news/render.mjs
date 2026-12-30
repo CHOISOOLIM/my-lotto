@@ -18,20 +18,22 @@ const send = (q, r) => fs.readFile(path.join(root, path.normalize(decodeURICompo
   r.writeHead(200, { 'content-type': T[path.extname(q.url)] || 'application/octet-stream' }); r.end(b);
 });
 await new Promise((r) => srv.once('listening', r));
-// 이슈 사진(photo.url, Pexels)을 내려받아 photos/에 둔다. 못 받으면 그 이슈는 사진 없이 만든다.
-const keep = !!process.env.KEEP_PHOTOS; // 이미 받아 둔 사진을 그대로 쓸 때
-if (!keep) fs.rmSync(path.join(root, 'photos'), { recursive: true, force: true }); fs.mkdirSync(path.join(root, 'photos'), { recursive: true });
-await Promise.all(JSON.parse(fs.readFileSync(path.join(root, 'data.json'), 'utf8')).issues.map(async (d, i) => {
-  if (!d.photo || keep) return;
-  for (let k = 0; k < 3; k++) {
-    try {
-      const u = new URL(d.photo.url); if (u.origin !== 'https://images.pexels.com') throw new Error('Pexels 주소가 아님');
-      const res = await fetch(`${u.origin}${u.pathname}?auto=compress&cs=tinysrgb&w=1600`, { signal: AbortSignal.timeout(30000) });
-      if (!res.ok || !/^image\/jpeg/.test(res.headers.get('content-type') || '')) throw new Error(`HTTP ${res.status}`);
-      return fs.writeFileSync(path.join(root, 'photos', `${i}.jpg`), Buffer.from(await res.arrayBuffer()));
-    } catch (e) { console.warn(`이슈 ${i + 1} 사진 받기 실패: ${e.message}`); await new Promise((r) => setTimeout(r, 3000)); }
+// 이슈 사진(photo.url, 위키미디어 공용)을 내려받아 photos/에 둔다. 못 받으면 그 이슈는 그림(art)이나 글자만으로 만든다.
+const PHOTOS = path.join(root, 'photos');
+if (!process.env.KEEP_PHOTOS) { // KEEP_PHOTOS=1: 이미 받아 둔 사진을 그대로 쓴다
+  fs.rmSync(PHOTOS, { recursive: true, force: true }); fs.mkdirSync(PHOTOS);
+  const rest = (ms) => new Promise((r) => setTimeout(r, ms));
+  for (const [i, d] of JSON.parse(fs.readFileSync(path.join(root, 'data.json'), 'utf8')).issues.entries()) {
+    for (let k = 0; d.photo && k < 3; k++) {
+      try {
+        if (!d.photo.url.startsWith('https://upload.wikimedia.org/wikipedia/commons/')) throw new Error('위키미디어 공용 주소가 아님');
+        const res = await fetch(d.photo.url, { headers: { 'user-agent': process.env.PHOTO_UA || 'card-news/1.0' }, signal: AbortSignal.timeout(30000) });
+        if (!res.ok || !/^image\/jpeg/.test(res.headers.get('content-type') || '')) throw new Error(`HTTP ${res.status}`);
+        fs.writeFileSync(path.join(PHOTOS, `${i}.jpg`), Buffer.from(await res.arrayBuffer())); break;
+      } catch (e) { console.warn(`이슈 ${i + 1} 사진 받기 실패: ${e.message}`); await rest(5000 * (k + 1)); }
+    }
   }
-}));
+}
 const br = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 const [mode, arg] = process.argv.slice(2);
 const open = async () => {
