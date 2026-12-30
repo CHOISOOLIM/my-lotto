@@ -5,10 +5,18 @@ import http from 'node:http'; import fs from 'node:fs'; import path from 'node:p
 const { chromium } = createRequire(import.meta.url)('playwright');
 const T = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.woff2': 'font/woff2' };
 const root = path.dirname(new URL(import.meta.url).pathname);
-const srv = http.createServer((q, r) => fs.readFile(path.join(root, path.normalize(decodeURIComponent(q.url.split('?')[0]))), (e, b) => {
+// 이슈 그림: Microsoft Fluent Emoji (MIT). /art/이름.svg 로 내어 준다. 없는 이름이면 404이고, 그 자리는 그림 없이 그려진다.
+let icons; const art = (name) => { icons ??= JSON.parse(fs.readFileSync(path.join(root, 'node_modules/@iconify-json/fluent-emoji/icons.json'), 'utf8')); return icons.icons[name]; };
+const srv = http.createServer((q, r) => {
+  const m = q.url.match(/^\/art\/([a-z0-9-]+)\.svg$/), a = m && art(m[1]);
+  if (m && !a) { r.writeHead(404); return r.end(); }
+  if (a) { r.writeHead(200, { 'content-type': 'image/svg+xml' }); return r.end(`<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 ${a.width || 32} ${a.height || 32}">${a.body}</svg>`); }
+  send(q, r);
+}).listen(0, '127.0.0.1');
+const send = (q, r) => fs.readFile(path.join(root, path.normalize(decodeURIComponent(q.url.split('?')[0]))), (e, b) => {
   if (e) { r.writeHead(404); return r.end(); }
   r.writeHead(200, { 'content-type': T[path.extname(q.url)] || 'application/octet-stream' }); r.end(b);
-})).listen(0, '127.0.0.1');
+});
 await new Promise((r) => srv.once('listening', r));
 const br = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 const [mode, arg] = process.argv.slice(2);
