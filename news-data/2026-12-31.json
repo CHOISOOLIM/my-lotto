@@ -1,0 +1,98 @@
+{
+  "date": "2026-12-30",
+  "postDate": "2026-12-31",
+  "question": "올해 마지막 날이에요. 나에게 상을 준다면 무슨 상이에요?",
+  "issues": [
+    {
+      "number": "9",
+      "unit": "번째",
+      "motif": "confetti",
+      "headline": "유재석, SBS 연예대상에서\n또 한 번 대상",
+      "body": "SBS에서만 아홉 번째 받은 대상이에요. 어젯밤 무대에서 가족과 제작진 이야기를 꺼내다 울컥했고, 최선을 다하겠다고 했어요.",
+      "sources": [
+        "스타뉴스",
+        "SPOTV뉴스",
+        "이투데이"
+      ],
+      "short": "유재석 님이 어젯밤까지 SBS 연예대상에서 받은 대상",
+      "urls": [
+        "https://www.starnewskorea.com/broadcast-show/2026/12/31/2026123100295626295",
+        "https://www.spotvnews.co.kr/news/articleView.html?idxno=1027785",
+        "https://www.etoday.co.kr/news/view/2667132"
+      ],
+      "art": [
+        "trophy",
+        "microphone"
+      ],
+      "photo": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/36/Microphone_in_Saarbr%C3%BCcken_(Unsplash).jpg/1280px-Microphone_in_Saarbr%C3%BCcken_(Unsplash).jpg",
+        "by": "Jens Kreuter jenskreuter",
+        "license": "CC0",
+        "focus": [
+          0.52,
+          0.45
+        ]
+      }
+    },
+    {
+      "number": "2",
+      "unit": "위",
+      "motif": "rise",
+      "headline": "배준호 시즌 첫 골,\n스토크는 2위로",
+      "body": "어제 브리스톨 시티 원정에서 후반 6분 선제골을 넣었어요. 3-0으로 이긴 스토크는 잉글랜드 2부 리그 2위까지 올라갔어요.",
+      "sources": [
+        "스포츠경향",
+        "뉴스핌",
+        "마이데일리"
+      ],
+      "short": "배준호 님의 시즌 첫 골로 이긴 스토크 시티의 잉글랜드 2부 리그 순위",
+      "urls": [
+        "https://sports.khan.co.kr/article/202612300814003/",
+        "https://www.newspim.com/news/view/20261230000126",
+        "https://www.mydaily.co.kr/page/view/2026123013155723585"
+      ],
+      "art": [
+        "soccer-ball",
+        "goal-net"
+      ],
+      "photo": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1e/Soccer_ball_on_ground.jpg/1280px-Soccer_ball_on_ground.jpg",
+        "by": "Petey21",
+        "license": "CC0",
+        "focus": [
+          0.5,
+          0.45
+        ]
+      }
+    },
+    {
+      "number": "15",
+      "unit": "일",
+      "motif": "none",
+      "headline": "'어벤져스: 둠스데이',\n보름째 극장가 1위",
+      "body": "어제도 하루 9만 9천여 명이 봐서 15일째 1위예요. 지금까지 본 사람은 486만 명으로, 500만 명까지 13만 명쯤 남았어요.",
+      "sources": [
+        "뉴스1",
+        "마이데일리"
+      ],
+      "short": "영화 '어벤져스: 둠스데이'가 어제까지 박스오피스 1위를 지킨 날",
+      "urls": [
+        "https://www.news1.kr/entertain/movie/6403836",
+        "https://www.mydaily.co.kr/page/view/2026123108052270362"
+      ],
+      "art": [
+        "popcorn",
+        "clapper-board"
+      ],
+      "photo": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/ce/Movie_theater_seats_(Unsplash).jpg/1280px-Movie_theater_seats_(Unsplash).jpg",
+        "by": "Elijah Flores baesik",
+        "license": "CC0",
+        "focus": [
+          0.45,
+          0.5
+        ]
+      }
+    }
+  ]
+}
