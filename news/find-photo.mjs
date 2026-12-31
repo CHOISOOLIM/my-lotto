@@ -28,6 +28,8 @@ const get = async (url) => {
 };
 const wiki = (t) => 'https://commons.wikimedia.org/wiki/' + encodeURIComponent(t.replaceAll(' ', '_')).replaceAll('%3A', ':');
 const plain = (s) => s.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/&#0?39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#160;|&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+// "Jens Kreuter jenskreuter"처럼 이름 뒤에 붙은 아이디는 뺀다
+const NAME = (s) => { const m = s.match(/^(.+) (\S+)$/); return (m && m[1].replaceAll(' ', '').toLowerCase() === m[2].toLowerCase() ? m[1] : s).slice(0, 24).trim(); };
 const LABEL = (l) => (/^KOGL/i.test(l) ? '공공누리 1유형' : /^Public/i.test(l) ? '퍼블릭 도메인' : l.trim());
 const thumb = (title, w) => {
   const n = title.replace(/^File:/, '').replaceAll(' ', '_');
@@ -57,7 +59,7 @@ for (const title of seen) {
     const i = list.length;
     const url = thumb(title, 1280);
     fs.writeFileSync(path.join(out, `${i}.jpg`), Buffer.from(await (await get(url)).arrayBuffer()));
-    const row = { i, title, license: good, by: author ? plain(author[1]) : '', size: size ? `${size[1]}x${size[2]}` : '', page: wiki(title), photo: { url, by: author ? plain(author[1]).slice(0, 24) : '', license: LABEL(good), focus: [0.5, 0.5] } };
+    const row = { i, title, license: good, by: author ? plain(author[1]) : '', size: size ? `${size[1]}x${size[2]}` : '', page: wiki(title), photo: { url, by: author ? NAME(plain(author[1])) : '', license: LABEL(good), focus: [0.5, 0.5] } };
     list.push(row);
     console.log(`${i}  ${good} | ${row.by.slice(0, 60)} | ${row.size} | ${title}`);
   } catch (e) { console.log(`x  ${e.message.slice(0, 120)} | ${title}`); }
