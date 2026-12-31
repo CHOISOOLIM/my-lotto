@@ -140,8 +140,17 @@ function issue(i, t, detail) {
   while (y + body.length * b * 1.48 > 1262) { b -= 1; font(500, b); body = wrap(d.body, W - M * 2, false); }
   y += b * 0.35;
   for (const l of body) { text(l, M, y, 500, b, tone.ink); y += b * 1.48; }
-  text(`출처  ${d.sources.join(', ')}`, M, H - 58, 500, 29, tone.ink);
-  if (PHOTO[i]) text(`사진  ${d.photo.by} (${d.photo.license})`, W - M, H - 58, 500, 29, tone.ink, 'right');
+  // 맨 아랫줄: 출처와 사진 작가가 겹치지 않게 글자를 줄이고, 그래도 길면 작가 이름을 줄인다
+  const src = `출처  ${d.sources.join(', ')}`;
+  let by = PHOTO[i] ? d.photo.by : '', f = 29;
+  const credit = (n) => `사진  ${n} (${d.photo.license})`, wide = (n) => { font(500, f); return g.measureText(src).width + g.measureText(credit(n)).width + 40 > W - M * 2; };
+  if (by) {
+    while (f > 23 && wide(by)) f--;
+    if (wide(by)) while (by.length > 4 && wide(by + '…')) by = by.slice(0, -1).trimEnd();
+    if (by !== d.photo.by) by += '…';
+    text(credit(by), W - M, H - 58, 500, f, tone.ink, 'right');
+  }
+  text(src, M, H - 58, 500, f, tone.ink);
 }
 
 function cover(t, hide = -1, end = 0) {

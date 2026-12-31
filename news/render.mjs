@@ -24,13 +24,15 @@ if (!process.env.KEEP_PHOTOS) { // KEEP_PHOTOS=1: 이미 받아 둔 사진을 �
   fs.rmSync(PHOTOS, { recursive: true, force: true }); fs.mkdirSync(PHOTOS);
   const rest = (ms) => new Promise((r) => setTimeout(r, ms));
   for (const [i, d] of JSON.parse(fs.readFileSync(path.join(root, 'data.json'), 'utf8')).issues.entries()) {
-    for (let k = 0; d.photo && k < 3; k++) {
+    for (let k = 0, pause; d.photo && k < 5; k++) {
+      pause = 5000 * (k + 1);
       try {
         if (!d.photo.url.startsWith('https://upload.wikimedia.org/wikipedia/commons/')) throw new Error('위키미디어 공용 주소가 아님');
         const res = await fetch(d.photo.url, { headers: { 'user-agent': process.env.PHOTO_UA || 'card-news/1.0 (https://my-lotto-iota.vercel.app)' }, signal: AbortSignal.timeout(30000) });
+        if (res.status === 429) pause = Math.max(10000 * (k + 1), Math.min(Number(res.headers.get('retry-after')) || 0, 60) * 1000); // 너무 잦다고 막히면 더 오래 쉰다
         if (!res.ok || !/^image\/jpeg/.test(res.headers.get('content-type') || '')) throw new Error(`HTTP ${res.status}`);
         fs.writeFileSync(path.join(PHOTOS, `${i}.jpg`), Buffer.from(await res.arrayBuffer())); break;
-      } catch (e) { console.warn(`이슈 ${i + 1} 사진 받기 실패: ${e.message}`); await rest(5000 * (k + 1)); }
+      } catch (e) { console.warn(`이슈 ${i + 1} 사진 받기 실패: ${e.message}`); if (k < 4) await rest(pause); }
     }
   }
 }
