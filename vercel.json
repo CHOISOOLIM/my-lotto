@@ -4,6 +4,14 @@
   ],
   "crons": [
     {
+      "path": "/api/cron/special-post",
+      "schedule": "0 15 * * *"
+    },
+    {
+      "path": "/api/cron/special-post",
+      "schedule": "0 16 * * *"
+    },
+    {
       "path": "/api/cron/update-lotto",
       "schedule": "0 16 * * 6"
     },
