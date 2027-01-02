@@ -186,7 +186,7 @@ const LOTTO_COL = (n) => (n <= 10 ? '#fbc400' : n <= 20 ? '#69c8f2' : n <= 30 ? 
 function lotto() {
   const d = D.lotto;
   g.fillStyle = INK; g.fillRect(0, 0, W, H);
-  text('그리고 로또', M, 142, 700, 44, PAPER); text(d.kicker, M, 200, 700, 44, PAPER);
+  text(d.top || '그리고 로또', M, 142, 700, 44, PAPER); text(d.kicker, M, 200, 700, 44, PAPER);
   if (d.type === 'balls') {
     const r = 142;
     [...d.numbers].sort((a, b) => a - b).forEach((n, i) => {
