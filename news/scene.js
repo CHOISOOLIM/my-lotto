@@ -15,6 +15,7 @@ const D = await (await fetch('data.json')).json();
 const N = D.issues.length; // 2개 또는 3개
 const COVER = N === 2 ? COVER2 : COVER3;
 const INTRO = 1.8, EACH = 3, OUTRO = 1.8;
+const FIRST = D.lotto.today ? 1 : 0; // 오늘 추첨한 번호(토요일 밤)면 로또가 맨 앞
 export const DUR = INTRO + EACH * N + OUTRO;
 
 
@@ -154,6 +155,7 @@ function issue(i, t, detail) {
 }
 
 function cover(t, hide = -1, end = 0) {
+  if (FIRST) return lottoCover(t, end);
   g.fillStyle = INK; g.fillRect(0, 0, W, H);
   const bg = PHOTO.findIndex(Boolean);
   if (bg >= 0) { // 표지 배경: 첫 사진을 어둡게
@@ -183,6 +185,24 @@ function iris(x, y, r, p, draw) {
   g.save(); g.beginPath(); g.arc(x, y, r + (1700 - r) * p, 0, 7); g.clip(); draw(); g.restore();
 }
 const LOTTO_COL = (n) => (n <= 10 ? '#fbc400' : n <= 20 ? '#69c8f2' : n <= 30 ? '#ff7467' : n <= 40 ? '#b9bec8' : '#b0d840');
+// 토요일 밤 표지: 오늘 당첨번호를 크게. 첫 화면(목록에 보이는 그림)부터 번호가 다 보인다.
+function lottoCover(t, end) {
+  const d = D.lotto, post = new Date(`${D.postDate}T00:00:00Z`);
+  g.fillStyle = INK; g.fillRect(0, 0, W, H);
+  text(`${post.getUTCMonth() + 1}월 ${post.getUTCDate()}일 ${'일월화수목금토'[post.getUTCDay()]}요일 추첨`, M, 128, 700, 46, '#fbc400');
+  text(`로또 ${d.kicker}`, M - 6, 292, 900, 158, PAPER);
+  const r = 142;
+  d.numbers.forEach((n, i) => {
+    const x = M + r + (i % 3) * (r * 2 + 30), y = 530 + Math.floor(i / 3) * (r * 2 + 26) + Math.sin(t * 3.49 + i * 1.1) * 7 - Math.sin(i * 1.1) * 7;
+    sphere(x, y, r, { ball: LOTTO_COL(n) }); text(String(n), x, y + 47, 900, 132, INK, 'center');
+  });
+  const by = 1106, br = 64;
+  text('보너스', M, by + 20, 900, 58, PAPER);
+  sphere(M + 250, by, br, { ball: LOTTO_COL(d.bonus) }); text(String(d.bonus), M + 250, by + 22, 900, 62, INK, 'center');
+  g.globalAlpha = end ? Math.abs(1 - end * 2) : 1;
+  text(end < 0.5 ? `그리고 어제의 숫자 ${N === 2 ? '둘' : '셋'}` : '옆으로 넘기면 자세히 볼 수 있어요', M, H - 84, 700, 46, PAPER);
+  g.globalAlpha = 1;
+}
 function lotto() {
   const d = D.lotto;
   g.fillStyle = INK; g.fillRect(0, 0, W, H);
@@ -213,14 +233,14 @@ function lotto() {
   text('재미로 보는 통계예요. 번호마다 당첨 확률은 같아요.', M, H - 50, 500, 29, '#b9bec8');
 }
 const shot = () => c.toDataURL('image/jpeg', 0.95).split(',')[1];
-window.card = (i) => { if (i < N) issue(i, 9, true); else lotto(); return shot(); };
+window.card = (i) => { const k = i - FIRST; if (k >= 0 && k < N) issue(k, 9, true); else lotto(); return shot(); };
 window.frame = (t) => {
   const X = 0.55;
   if (t < INTRO) cover(t);
   else if (t < INTRO + EACH * N) {
     const i = Math.floor((t - INTRO) / EACH), u = t - INTRO - i * EACH;
     if (u < X) {
-      if (i === 0) { cover(t); iris(...COVER[0], inOut(u / X), () => issue(0, u, false)); }
+      if (i === 0) { cover(t); iris(...(FIRST ? [540, 1350, 0] : COVER[0]), inOut(u / X), () => issue(0, u, false)); }
       else { issue(i - 1, EACH + u, false); iris(...ballOf(i), inOut(u / X), () => issue(i, u, false)); if (u < 0.02) issue(i - 1, EACH + u, false); }
     } else issue(i, u, false);
   } else {

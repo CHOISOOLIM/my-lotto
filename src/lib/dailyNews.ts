@@ -23,6 +23,8 @@ export interface LottoCard {
   headline: string;
   body: string;
   caption: string; // 글에 쓰는 한 줄
+  today?: boolean; // 올리는 날 추첨한 번호 (토요일 밤). 이때는 로또 카드가 맨 앞에 온다
+  top?: string; // 카드 맨 윗줄 (없으면 '그리고 로또')
   numbers?: number[];
   bonus?: number;
   rows?: { label: string; value: string; ball?: number }[];
@@ -91,6 +93,8 @@ function statsCard(draws: DrawRecord[], topic: StatsTopic): LottoCard {
   };
 }
 
+export const isSaturday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay() === 6;
+
 export function buildLottoCard(all: DrawRecord[], postDate: string): LottoCard {
   const draws = [...all].sort((a, b) => b.draw_no - a.draw_no);
   const latest = draws[0];
@@ -118,8 +122,17 @@ export function buildLottoCard(all: DrawRecord[], postDate: string): LottoCard {
         rows: hot.map((h) => ({ label: `${h.num}번`, value: `${h.count}회`, ball: h.num })),
       };
     }
-    default:
-      return ballsCard(latest, '지난주에 나온 숫자는 이 여섯 개');
+    default: {
+      // 토요일은 추첨(20:35)이 끝난 밤에 올린다. 오늘 번호가 아직 없으면 지난주 번호를 오늘 것처럼 보이지 않게 통계를 쓴다.
+      if (latest.draw_date !== postDate) return topic(0);
+      const card = ballsCard(latest, '오늘 나온 숫자는 이 여섯 개');
+      return {
+        ...card,
+        today: true,
+        top: '오늘의 로또 당첨번호',
+        caption: `오늘 추첨한 로또 ${latest.draw_no}회 당첨번호: ${card.numbers!.join(', ')} + 보너스 ${card.bonus}`,
+      };
+    }
   }
 }
 
@@ -129,33 +142,35 @@ const NOTE = '재미로 보는 통계예요. 번호마다 당첨 확률은 같�
 
 export function buildNewsText(d: NewsData, platform: Platform): string {
   const count = d.issues.length === 2 ? '둘' : '셋';
+  const today = d.lotto.today;
+  const head = today ? [d.lotto.caption, '', `그리고 어제의 숫자 ${count}`] : [`어제의 숫자 ${count}`];
   const lines = d.issues.map((i) => `${i.number.includes(':') ? i.number.replace(':', '시 ') + '분' : i.number + i.unit}: ${i.short}`);
   if (platform === 'instagram') {
     const sources = d.issues.map((i) => i.sources.join(', ')).join(' / ');
     const photos = d.issues.flatMap((i) => (i.photo ? [`${i.photo.by} (${i.photo.license})`] : []));
     return [
-      `어제의 숫자 ${count}`,
+      ...head,
       '',
       ...lines,
       '',
-      `${d.lotto.caption} 회차별 통계는 프로필 링크에 있어요.`,
+      today ? '회차별 통계는 프로필 링크에 있어요.' : `${d.lotto.caption} 회차별 통계는 프로필 링크에 있어요.`,
       '',
       d.question,
       '',
       `출처: ${sources}`,
       ...(photos.length ? [`사진: ${photos.join(', ')}, 위키미디어 공용 (일부 잘라 씀)`] : []),
       NOTE,
-      '#어제의숫자 #카드뉴스 #오늘의이슈 #로또통계',
+      today ? '#로또당첨번호 #로또 #어제의숫자 #카드뉴스 #로또통계' : '#어제의숫자 #카드뉴스 #오늘의이슈 #로또통계',
     ].join('\n');
   }
   // 스레드는 500자까지 (이모지는 더 길게 센다)
   const build = (lotto: boolean, question: boolean) =>
     [
-      `어제의 숫자 ${count}`,
+      ...head,
       '',
       ...lines,
       '',
-      ...(lotto ? [d.lotto.caption] : []),
+      ...(lotto && !today ? [d.lotto.caption] : []),
       `${NOTE} ${SITE_URL}`,
       ...(question ? ['', d.question] : []),
     ].join('\n');
@@ -182,6 +197,26 @@ export function buildFallback(draws: DrawRecord[], postDate: string, platform: P
   };
 }
 
+// 토요일 밤, 오늘 번호는 있는데 카드가 제때 만들어지지 않았을 때 올리는 당첨번호 글
+export function buildTodayResult(draws: DrawRecord[], date: string, platform: Platform) {
+  const card = buildLottoCard(draws, date);
+  if (!card.today) return null;
+  const no = Math.max(...draws.map((d) => d.draw_no));
+  const link = `${SITE_URL}/draw/${no}`;
+  return {
+    text: [
+      card.caption,
+      '',
+      card.body,
+      '',
+      NOTE,
+      platform === 'instagram' ? '회차별 통계는 프로필 링크에서 볼 수 있어요.\n#로또당첨번호 #로또 #로또통계' : `자세히 보기 👉 ${link}`,
+    ].join('\n'),
+    link,
+    imageUrl: `${SITE_URL}/api/social-image?type=result&draw=${no}`,
+  };
+}
+
 /* ───────── 완성된 파일 위치 ───────── */
 
 const RELEASES = 'https://github.com/choisoolim/my-lotto/releases/download';
@@ -199,7 +234,7 @@ export async function loadNews(date: string): Promise<NewsData | null> {
   }
 }
 
-// 1번은 영상, 그다음 이슈 카드들, 마지막은 로또 카드
+// 1번은 영상, 그다음 이슈 카드들, 마지막은 로또 카드 (오늘 추첨한 번호면 로또 카드가 영상 바로 다음)
 export function newsItems(d: NewsData) {
   return Array.from({ length: d.issues.length + 2 }, (_, i) => ({
     type: i === 0 ? ('video' as const) : ('image' as const),
