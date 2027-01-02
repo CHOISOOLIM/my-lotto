@@ -2,14 +2,17 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { fetchAllDraws } from '@/lib/supabaseData';
 import { notifyTelegram } from '@/lib/socialCron';
-import { buildFallback, buildNewsText, dateRef, isDate, kstDate, loadNews, newsItems } from '@/lib/dailyNews';
+import { buildFallback, buildNewsText, buildTodayResult, dateRef, isDate, isSaturday, kstDate, loadNews, newsItems } from '@/lib/dailyNews';
+import { syncNewDraws } from '@/lib/drawSync';
 import { loadAuth, publishCarousel, publishText, refreshIfNeeded, withTokenFallback } from '@/lib/threadsApi';
 import { loadInstagramAuth, publishInstagramCarousel, publishInstagramImage, refreshInstagramIfNeeded } from '@/lib/instagramApi';
 import { VideoNotReadyError } from '@/lib/videoWait';
 import type { Platform } from '@/lib/socialPosts';
 
-// 월~토 낮 12시(KST)쯤 카드뉴스 "어제의 숫자"를 스레드·인스타에 올린다.
-// 카드가 아직 없거나 준비에 실패하면 14시에 다시 시도하고, 18시(?final=1)에는 로또 통계 카드라도 올린다.
+// 카드뉴스 "어제의 숫자"를 스레드·인스타에 올린다.
+// 월~금: 낮 12시(KST)쯤. 카드가 아직 없거나 준비에 실패하면 14시에 다시 시도하고, 18시(?final=1)에는 로또 통계 카드라도 올린다.
+// 토: 추첨(20:35)이 끝난 뒤 21시·22시·23시(?final=1)대. 오늘 당첨번호가 담긴 카드가 준비됐을 때만 올리고,
+//     마지막까지 카드가 없으면 당첨번호 사진으로, 번호 자체가 없으면 이슈 카드만(지난주 번호 없이) 올린다.
 // ?dry=1 : 올리지 않고 미리 보기 (이때만 &date=YYYY-MM-DD 가능)
 export const maxDuration = 300;
 
@@ -39,14 +42,26 @@ export async function GET(request: Request) {
     });
   }
   if (date < START) return NextResponse.json({ ok: true, waiting: START });
-  if (!news && !final) {
-    console.warn(`[daily-post] ${date} 카드가 아직 없어 다음 시도로 미뤄요.`);
-    return NextResponse.json({ ok: true, waiting: date });
-  }
 
   const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
     auth: { persistSession: false },
   });
+  const saturday = isSaturday(date);
+  if (saturday) {
+    // 글에서 안내하는 사이트에도 오늘 번호가 보이도록 먼저 저장한다
+    try {
+      const { notes } = await syncNewDraws(supabase);
+      if (notes.length > 0) console.warn('[daily-post]', notes.join(' | '));
+    } catch (e) {
+      console.warn('[daily-post] 번호 받기 실패:', e instanceof Error ? e.message : e);
+    }
+  }
+  const complete = !!news && (!saturday || !!news.lotto.today); // 오늘 올릴 카드가 다 갖춰졌는지
+  if (!complete && !final) {
+    console.warn(`[daily-post] ${date} 카드가 아직 없어 다음 시도로 미뤄요.`);
+    return NextResponse.json({ ok: true, waiting: date });
+  }
+
   const ref = dateRef(date);
 
   const post = async (platform: Platform): Promise<{ result: string; note?: string; error?: string }> => {
@@ -67,21 +82,28 @@ export async function GET(request: Request) {
       return saved.error ? `게시 기록 저장 실패 (중복 게시 주의): ${saved.error.message}` : undefined;
     };
 
-    let note: string | undefined = news ? undefined : '오늘 이슈 카드가 없어 로또 통계 카드로 올렸어요.';
+    let note: string | undefined;
     // 카드뉴스로 올리되, 마지막 시도에서 준비가 안 되면 통계 카드로 대신한다.
     const withFallback = async (carousel: () => Promise<string>, plain: () => Promise<string>) => {
-      if (!news) return plain();
+      if (!useNews) return plain();
       try {
         return await carousel();
       } catch (e) {
         if (!final || !(e instanceof VideoNotReadyError)) throw e;
-        note = `카드뉴스 준비 실패로 로또 통계 카드로 올렸어요: ${e.message}`;
+        note = `카드뉴스 준비 실패로 ${result ? '당첨번호 사진' : '로또 통계 카드'}로 올렸어요: ${e.message}`;
         return plain();
       }
     };
 
+    let useNews = !!news;
+    let result: ReturnType<typeof buildTodayResult> = null;
     try {
-      const fb = buildFallback(await fetchAllDraws(), date, platform);
+      const draws = await fetchAllDraws();
+      result = saturday ? buildTodayResult(draws, date, platform) : null;
+      if (result && !complete) useNews = false;
+      const fb = result ?? buildFallback(draws, date, platform);
+      if (!useNews) note = result ? '카드뉴스가 준비되지 않아 오늘 당첨번호 사진으로 올렸어요.' : '오늘 이슈 카드가 없어 로또 통계 카드로 올렸어요.';
+      else if (!complete) note = '오늘 당첨번호가 아직 나오지 않아 이슈 카드만 올렸어요.';
       let id: string;
       if (platform === 'threads') {
         let auth = await loadAuth(supabase);
@@ -105,7 +127,7 @@ export async function GET(request: Request) {
       const message = e instanceof Error ? e.message : '게시 오류';
       if (e instanceof VideoNotReadyError) return { result: 'error', error: `${message}${final ? '' : ' (잠시 뒤 다시 시도해요)'}` };
       // 게시 단계의 오류는 실제로 올라갔을 수도 있어, 두 번 올라가지 않도록 오늘은 다시 시도하지 않는다.
-      if (news) await save('unknown');
+      if (useNews) await save('unknown');
       return { result: 'error', error: `${message} (올라갔는지 확인해 주세요)` };
     }
   };

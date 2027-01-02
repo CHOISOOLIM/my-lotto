@@ -10,13 +10,19 @@ interface DrawRow {
   bonus_no: number;
 }
 
+const validNumbers = (seven: number[]) =>
+  seven.length === 7 && seven.every((n) => Number.isInteger(n) && n >= 1 && n <= 45) && new Set(seven).size === 7;
+
 // 1) 공개 미러(smok95.github.io)에서 새 회차를 찾는다.
 async function fromMirror(latestInDb: number): Promise<DrawRow[]> {
   const res = await fetch('https://smok95.github.io/lotto/results/all.json', { cache: 'no-store' });
   if (!res.ok) throw new Error(`미러 응답 ${res.status}`);
   const all: Array<{ draw_no: number; date: string; numbers: number[]; bonus_no: number }> = await res.json();
+  // 추첨 전에 번호 없는 회차가 먼저 올라온 적이 있어, 번호가 온전한 회차만 쓴다
+  const whole = (d: (typeof all)[number]) =>
+    Array.isArray(d.numbers) && d.numbers.length === 6 && validNumbers([...d.numbers, d.bonus_no]) && /^\d{4}-\d{2}-\d{2}/.test(d.date ?? '');
   return all
-    .filter((d) => d.draw_no > latestInDb)
+    .filter((d) => d.draw_no > latestInDb && whole(d))
     .sort((a, b) => a.draw_no - b.draw_no)
     .map((d) => ({
       draw_no: d.draw_no,
@@ -46,8 +52,7 @@ async function fromOfficial(drawNo: number): Promise<{ row: DrawRow | null; note
     const numbers = [d.tm1WnNo, d.tm2WnNo, d.tm3WnNo, d.tm4WnNo, d.tm5WnNo, d.tm6WnNo].map(Number);
     const bonus = Number(d.bnsWnNo);
     const date = String(d.ltRflYmd ?? '');
-    const valid = [...numbers, bonus].every((n) => Number.isInteger(n) && n >= 1 && n <= 45) && new Set([...numbers, bonus]).size === 7;
-    if (!valid || !/^\d{8}$/.test(date)) return { row: null, note: '동행복권 응답 형식이 달라졌어요.' };
+    if (!validNumbers([...numbers, bonus]) || !/^\d{8}$/.test(date)) return { row: null, note: '동행복권 응답 형식이 달라졌어요.' };
     return {
       row: {
         draw_no: drawNo,
@@ -61,9 +66,29 @@ async function fromOfficial(drawNo: number): Promise<{ row: DrawRow | null; note
   }
 }
 
+// latest 다음 회차들을 찾아 돌려준다 (저장은 하지 않는다).
+export async function findNewDraws(latest: number): Promise<{ rows: DrawRow[]; notes: string[] }> {
+  const notes: string[] = [];
+  let rows: DrawRow[] = [];
+  try {
+    rows = await fromMirror(latest);
+  } catch (e) {
+    notes.push(`미러 실패: ${e instanceof Error ? e.message : e}`);
+  }
+  if (rows.length === 0 && latest > 0) {
+    for (let n = latest + 1; n <= latest + 3; n++) {
+      const { row, note } = await fromOfficial(n);
+      if (note) notes.push(note);
+      if (!row) break;
+      rows.push(row);
+    }
+    if (rows.length > 0) notes.push('미러에 아직 없어 동행복권에서 직접 받았어요.');
+  }
+  return { rows, notes };
+}
+
 // 새 회차를 찾아 lotto_draws에 저장하고, 새로 저장한 회차들을 돌려준다.
 export async function syncNewDraws(supabase: Db): Promise<{ latestInDb: number; added: DrawRow[]; notes: string[] }> {
-  const notes: string[] = [];
   const { data: latestRow, error } = await supabase
     .from('lotto_draws')
     .select('draw_no')
@@ -73,23 +98,7 @@ export async function syncNewDraws(supabase: Db): Promise<{ latestInDb: number; 
   if (error) throw error;
   const latestInDb: number = latestRow ? latestRow.draw_no : 0;
 
-  let rows: DrawRow[] = [];
-  try {
-    rows = await fromMirror(latestInDb);
-  } catch (e) {
-    notes.push(`미러 실패: ${e instanceof Error ? e.message : e}`);
-  }
-
-  if (rows.length === 0 && latestInDb > 0) {
-    for (let n = latestInDb + 1; n <= latestInDb + 3; n++) {
-      const { row, note } = await fromOfficial(n);
-      if (note) notes.push(note);
-      if (!row) break;
-      rows.push(row);
-    }
-    if (rows.length > 0) notes.push('미러에 아직 없어 동행복권에서 직접 받았어요.');
-  }
-
+  const { rows, notes } = await findNewDraws(latestInDb);
   if (rows.length > 0) {
     const { error: upErr } = await supabase.from('lotto_draws').upsert(rows, { onConflict: 'draw_no' });
     if (upErr) throw upErr;
